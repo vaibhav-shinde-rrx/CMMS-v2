@@ -1,0 +1,7 @@
+site_name: CMMS Portal Docs
+site_description: Documentation for CMMS web portal
+docs_dir: .
+site_dir: site
+nav:
+  - Home: index.md
+  - ADR: adr/index.md

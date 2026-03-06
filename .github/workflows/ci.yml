@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+      - name: Install backend deps
+        run: cd backend && uv sync
+      - name: Ruff check
+        run: cd backend && uv run ruff check .
+      - name: Ruff format
+        run: cd backend && uv run ruff format --check .
+      - name: mypy
+        run: cd backend && uv run mypy app/
+      - name: pytest
+        run: cd backend && uv run pytest
+      - name: pip-audit
+        run: cd backend && uv run pip-audit
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install frontend deps
+        run: cd frontend && (test -f package-lock.json && npm ci || npm install)
+      - name: ESLint
+        run: cd frontend && npm run lint
+      - name: TypeScript
+        run: cd frontend && npx tsc --noEmit
+      - name: npm audit
+        run: cd frontend && npm audit --audit-level=high 2>/dev/null || true
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build backend image
+        run: docker compose build backend
+      - name: Build frontend image
+        run: docker compose build frontend

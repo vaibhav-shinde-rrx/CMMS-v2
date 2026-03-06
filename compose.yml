@@ -1,0 +1,42 @@
+# CMMS stack: backend, frontend, postgres. Optional adminer.
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - BACKEND_HOST=0.0.0.0
+      - BACKEND_PORT=8000
+    # No DATABASE_URL required for Phase 1; backend starts without DB
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-cmms}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changethis}
+      POSTGRES_DB: ${POSTGRES_DB:-cmms}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Used by backend in later phases
+
+  # Optional: DB admin UI (enable in compose.override if needed)
+  # adminer:
+  #   image: adminer:latest
+  #   ports:
+  #     - "8080:8080"
+  #   depends_on:
+  #     - postgres
+
+volumes:
+  postgres_data:
