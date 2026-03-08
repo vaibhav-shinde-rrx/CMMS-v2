@@ -35,10 +35,10 @@ Tenants
 | 17 | UpdatedBy | UUID (FK) | FK → Users.UserId |
 
 **Indexes:**
-- PK_TenantId
-- UQ_TenantName
-- UQ_TenantCode
-- IDX_IsActive
+- `PK_TenantId`
+- `UQ_TenantName`
+- `UQ_TenantCode`
+- `IDX_IsActive`
 
 ---
 
@@ -75,12 +75,12 @@ Tenants
 | 27 | UpdatedBy | UUID | FK → Users.UserId |
 
 **Indexes:**
-- PK_UserId
-- UQ_Email
-- UQ_OktaUserId — `CREATE UNIQUE INDEX uq_okta_user_id ON users (okta_user_id) WHERE okta_user_id IS NOT NULL;` CHANGED FROM UNCONDITIONAL — prevents false conflicts on multiple NULL values while still enforcing uniqueness when populated.
-- IDX_IsActive
-- IDX_IsSystemUser
-- IDX_LastLoginAt
+- `PK_UserId`
+- `UQ_Email`
+- `UQ_OktaUserId` — `CREATE UNIQUE INDEX uq_okta_user_id ON users (okta_user_id) WHERE okta_user_id IS NOT NULL;` CHANGED FROM UNCONDITIONAL — prevents false conflicts on multiple NULL values while still enforcing uniqueness when populated.
+- `IDX_IsActive`
+- `IDX_IsSystemUser`
+- `IDX_LastLoginAt`
 
 ---
 
@@ -101,10 +101,10 @@ Tenants
 | 9 | UpdatedBy | UUID | FK → Users.UserId |
 
 **Indexes:**
-- PK_UserGroupId
-- UQ_TenantId_GroupName
-- IDX_TenantId
-- IDX_IsActive
+- `PK_UserGroupId`
+- `UQ_TenantId_GroupName`
+- `IDX_TenantId`
+- `IDX_IsActive`
 
 ---
 
@@ -124,11 +124,11 @@ Tenants
 | 10 | UpdatedBy | UUID | FK → Users.UserId |
 
 **Indexes:**
-- PK_RoleId
-- UQ_TenantId_RoleName
-- IDX_TenantId
-- IDX_IsActive
-- IDX_IsSystemRole
+- `PK_RoleId`
+- `UQ_TenantId_RoleName`
+- `IDX_TenantId`
+- `IDX_IsActive`
+- `IDX_IsSystemRole`
 
 ---
 
@@ -150,11 +150,11 @@ Tenants
 | 10 | UpdatedBy | UUID | FK → Users.UserId |
 
 **Indexes:**
-- PK_ModulePermissionId
-- UQ_PermissionKey
-- UQ_ModuleName_PermissionName
-- IDX_ModuleName
-- IDX_IsActive
+- `PK_ModulePermissionId`
+- `UQ_PermissionKey`
+- `UQ_ModuleName_PermissionName`
+- `IDX_ModuleName`
+- `IDX_IsActive`
 
 ---
 
@@ -174,11 +174,11 @@ Tenants
 | UpdatedBy | UUID | FK → Users.UserId |
 
 **Indexes:**
-- PK_TenantUserId
-- UQ_TenantId_UserId
-- IDX_TenantId
-- IDX_UserId
-- IDX_IsActive
+- `PK_TenantUserId`
+- `UQ_TenantId_UserId`
+- `IDX_TenantId`
+- `IDX_UserId`
+- `IDX_IsActive`
 
 ---
 
@@ -196,11 +196,11 @@ Tenants
 | UpdatedBy | UUID | FK → Users.UserId |
 
 **Indexes:**
-- PK_UserGroupUserId
-- UQ_UserGroupId_UserId
-- IDX_UserGroupId
-- IDX_UserId
-- IDX_IsActive
+- `PK_UserGroupUserId`
+- `UQ_UserGroupId_UserId`
+- `IDX_UserGroupId`
+- `IDX_UserId`
+- `IDX_IsActive`
 
 ---
 
@@ -216,14 +216,16 @@ Tenants
 | CreatedBy | UUID | FK → Users.UserId |
 | UpdatedAt | TIMESTAMP | NULL |
 | UpdatedBy | UUID | FK → Users.UserId |
-| | | UNIQUE (UserGroupId, RoleId) |
+
+**Constraints:**
+- UNIQUE (UserGroupId, RoleId)
 
 **Indexes:**
-- PK_GroupRoleId
-- UQ_UserGroupId_RoleId
-- IDX_UserGroupId
-- IDX_RoleId
-- IDX_IsActive
+- `PK_GroupRoleId`
+- `UQ_UserGroupId_RoleId`
+- `IDX_UserGroupId`
+- `IDX_RoleId`
+- `IDX_IsActive`
 
 ---
 
@@ -241,11 +243,11 @@ Tenants
 | UpdatedBy | UUID | FK → Users.UserId |
 
 **Indexes:**
-- PK_RoleModulePermissionId
-- UQ_RoleId_ModulePermissionId
-- IDX_RoleId
-- IDX_ModulePermissionId
-- IDX_IsActive
+- `PK_RoleModulePermissionId`
+- `UQ_RoleId_ModulePermissionId`
+- `IDX_RoleId`
+- `IDX_ModulePermissionId`
+- `IDX_IsActive`
 
 ---
 
@@ -270,26 +272,29 @@ Tenants
 
 ---
 
-## Audit Log Table
+## AUDIT LOG Table
 
 | Column | Type | Constraints |
 |--------|------|-------------|
-| AuditLogId | UUID | PK, system-generated |
-| ActionType | VARCHAR(50) | NOT NULL, see ActionType master list below; stored as string enum |
-| EntityName | VARCHAR(100) | NOT NULL – tenant, user, user_group, role, module_permission, role_module_permission |
-| EntityId | UUID | NOT NULL – logical PK of the changed record |
-| OldValue | JSONB | NULL on create/login/logout/member_added/role_assigned/permission_granted; full snapshot of entity state before change on all other actions |
-| NewValue | JSONB | NOT NULL on most actions; NULL only on member_removed/role_removed/permission_revoked |
+| AuditId | UUID | PK |
+| ActionType | VARCHAR(50) | NOT NULL |
+| EntityName | VARCHAR(100) | NOT NULL |
+| EntityId | UUID | NOT NULL |
+| OldValue | JSONB | NULL |
+| NewValue | JSONB | NULL |
 | ChangedAt | TIMESTAMP | NOT NULL, UTC server timestamp |
-| ChangedBy | UUID (FK) | NOT NULL, FK → Users.UserId – the authenticated user who performed the action |
+| ChangedBy | UUID (FK) | NOT NULL, FK → Users.UserId |
 | TenantId | UUID | NULL, FK → Tenants.TenantId |
 
 **Indexes:**
-- PK_AuditLogId
-- IDX_EntityName_EntityId — composite on (EntityName, EntityId) — fast "all history for record X" lookup
-- IDX_EntityName — filter by entity type for log views
-- IDX_CreatedAt — chronological queries and compliance reporting
-- IDX_CreatedBy — "all actions by user X" queries
+- `PK_AuditId`
+- `IDX_EntityName_EntityId`
+- `IDX_EntityId`
+- `IDX_ActionType`
+- `IDX_TenantId`
+- `IDX_EntityName`
+- `IDX_ChangedAt`
+- `IDX_ChangedBy`
 
 ---
 
@@ -310,6 +315,9 @@ Audit entries must be generated for the following operations within the User Man
 - User profile update
 - User activation
 - User deactivation
+- User login
+- User logout
+- User password change
 
 **User Group Events**
 - User group creation
@@ -336,3 +344,56 @@ Audit entries must be generated for the following operations within the User Man
 - Permission activation
 - Permission deactivation
 - Permission metadata update
+
+### Canonical ActionType Values
+
+| Event | Canonical ActionType Value |
+|-------|---------------------------|
+| Tenant creation | `TENANT_CREATE` |
+| Tenant update | `TENANT_UPDATE` |
+| Tenant activation | `TENANT_ACTIVATE` |
+| Tenant deactivation | `TENANT_DEACTIVATE` |
+| User creation | `USER_CREATE` |
+| User update | `USER_UPDATE` |
+| User activation | `USER_ACTIVATE` |
+| User deactivation | `USER_DEACTIVATE` |
+| User login | `USER_LOGIN` |
+| User logout | `USER_LOGOUT` |
+| User password change | `USER_PASSWORD_CHANGE` |
+| User group creation | `GROUP_CREATE` |
+| User group update | `GROUP_UPDATE` |
+| User group activation | `GROUP_ACTIVATE` |
+| User group deactivation | `GROUP_DEACTIVATE` |
+| User added to group | `GROUP_MEMBER_ADDED` |
+| User removed from group | `GROUP_MEMBER_REMOVED` |
+| Role creation | `ROLE_CREATE` |
+| Role update | `ROLE_UPDATE` |
+| Role activation | `ROLE_ACTIVATE` |
+| Role deactivation | `ROLE_DEACTIVATE` |
+| Permission assigned to role | `ROLE_PERMISSION_ASSIGN` |
+| Permission removed from role | `ROLE_PERMISSION_REMOVE` |
+| Permission creation | `PERMISSION_CREATE` |
+| Permission update | `PERMISSION_UPDATE` |
+| Permission activation | `PERMISSION_ACTIVATE` |
+| Permission deactivation | `PERMISSION_DEACTIVATE` |
+
+---
+
+## REFRESH_TOKENS Table
+
+| Column | Type | Constraints |
+|--------|------|-------------|
+| RefreshTokenId | UUID | PK |
+| UserId | UUID | FK → Users.UserId |
+| TokenHash | VARCHAR(255) | SHA-256 hash of the token, never plaintext |
+| ExpiresAt | TIMESTAMP | UTC |
+| IsRevoked | BOOLEAN | Default FALSE |
+| CreatedAt | TIMESTAMP | UTC |
+| RevokedAt | TIMESTAMP | NULL until revoked |
+
+**Indexes:**
+- `PK_RefreshTokenId`
+- `IDX_UserId` — fast lookup of all tokens per user
+- `IDX_TokenHash` — used on every refresh/logout request to validate the token
+- `IDX_IsRevoked` — filter active tokens efficiently
+- `IDX_ExpiresAt` — supports cleanup of expired tokens

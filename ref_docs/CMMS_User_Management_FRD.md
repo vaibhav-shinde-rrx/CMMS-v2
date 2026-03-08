@@ -4,21 +4,27 @@
 ## Contents
 
 1. [Introduction](#1-introduction)
-   - 1.1 [Purpose of the Document](#11-purpose-of-the-document)
-   - 1.2 [Scope](#12-scope)
+   - 1.1 Purpose of the Document
+   - 1.2 Scope
 2. [System Overview](#2-system-overview)
-   - 2.1 [Module Overview](#21-module-overview)
-   - 2.2 [Role-Based Access Model](#22-role-based-access-model)
+   - 2.1 Module Overview
+   - 2.2 Role-Based Access Model
+   - 2.3 Data Model Reference
 3. [Assumptions](#3-assumptions)
 4. [Constraints](#4-constraints)
 5. [Non-Functional Requirements](#5-non-functional-requirements)
-   - 5.1 [Tenant Management](#51-tenant-management)
-   - 5.2 [User Management](#52-user-management)
-   - 5.3 [User Group Management](#53-user-group-management)
-   - 5.4 [Role Management](#54-role-management)
-   - 5.5 [Permission Management](#55-permission-management)
-   - 5.6 [Audit Logging](#56-audit-logging)
+   - 5.0 Authentication and Authorization
+   - 5.1 Tenant Management
+   - 5.2 User Management
+   - 5.3 User Group Management
+   - 5.4 Role Management
+   - 5.5 Permission Management
+   - 5.6 Audit Logging
 6. [Non-Functional Requirements](#6-non-functional-requirements)
+   - 6.1 Performance
+   - 6.2 Security
+   - 6.3 Audit Logging
+   - 6.4 Scalability
 7. [Definitions](#7-definitions)
 8. [Dependencies](#8-dependencies)
 9. [Exit Criteria for FRD Sign-Off](#9-exit-criteria-for-frd-sign-off)
@@ -49,7 +55,6 @@ This document serves as the primary reference for:
 ### 1.2 Scope
 
 The scope of this document includes functional specifications for:
-
 1. Tenant Management
 2. User Management
 3. User Group Management
@@ -126,6 +131,10 @@ The module is built on the following tables:
 8. GROUP_ROLES
 9. MODULE_PERMISSIONS
 10. ROLE_MODULE_PERMISSIONS
+11. AUDIT_LOG
+12. REFRESH_TOKENS
+
+> **Note:** USER_PREFERENCES (item 3) is included in the data model but is out of scope for this FRD release. The table exists in the database and the schema is frozen, but no API, screen, or business rule is defined here. USER_PREFERENCES will be covered in a future FRD under the User Profile Management module.
 
 Refer to the ER Diagram and Logical Data Model document published on Confluence. No structural changes are allowed without change approval.
 
@@ -133,7 +142,7 @@ Refer to the ER Diagram and Logical Data Model document published on Confluence.
 
 ## 3. Assumptions
 
-1. Authentication is handled by the system's own JWT-based auth service. Users authenticate via `POST /api/v1/auth/login` with email and password. The system issues a signed JWT (access token) and a refresh token. Okta integration is deferred; the OktaUserId field in the USERS table is retained as nullable for future re-integration.
+1. Authentication is handled by the system's own JWT-based auth service. Users authenticate via `POST /api/auth/login` with email and password. The system issues a signed JWT (access token) and a refresh token. Okta integration is deferred; the OktaUserId field in the USERS table is retained as nullable for future re-integration.
 2. Email is globally unique across the system.
 3. Soft delete mechanism is implemented using IsActive flag.
 4. Role assignment is indirect via User Groups only.
@@ -141,6 +150,7 @@ Refer to the ER Diagram and Logical Data Model document published on Confluence.
 6. Audit logging is mandatory for all create/update/status change actions.
 7. SubscriptionPlan and Timezone are not exposed via the API in this release. SubscriptionPlan defaults to 'Basic' and Timezone defaults to 'UTC'; both are set by the system on tenant creation and are not accepted in request bodies.
 8. TenantCode is system-generated on create. The caller does not supply it. The backend generates a unique code and returns it in the create response. TenantCode cannot be modified after creation.
+9. API paths in this document (e.g. `/api/auth/login`, `/api/tenants`) are logical. Implementations may use a versioned prefix (e.g. `/api/v1`) for all endpoints; the contract (method, path suffix, request body, response) remains as specified.
 
 ---
 
@@ -163,7 +173,8 @@ Refer to the ER Diagram and Logical Data Model document published on Confluence.
 
 The CMMS User Management module implements secure authentication and role-based authorization for all system users.
 
-Authentication verifies the identity of the user during login. Authorization determines the actions the user is allowed to perform within the system.
+- Authentication verifies the identity of the user during login.
+- Authorization determines the actions the user is allowed to perform within the system.
 
 The system follows a Tenant-Isolated Role-Based Access Control (RBAC) model, where:
 - Users authenticate using system-managed credentials
@@ -174,8 +185,6 @@ The system follows a Tenant-Isolated Role-Based Access Control (RBAC) model, whe
 All permission checks must be enforced at API level.
 
 #### 5.0.2 Actors
-
-The following actors interact with the User Management module.
 
 | Actor | Description |
 |-------|-------------|
@@ -200,7 +209,6 @@ Future versions of the system may integrate with an external identity provider (
 #### 5.0.4 Login Process
 
 Authentication follows the process below:
-
 1. User enters Email and Password
 2. System validates credentials
 3. If credentials are valid:
@@ -225,22 +233,164 @@ Authorization is validated using the permission model.
 #### 5.0.6 Account Lock Rules
 
 If login fails:
-
-> 5 failed attempts → Account locked for 15 minutes
+- 5 failed attempts → Account locked for 15 minutes
 
 #### 5.0.7 Audit Logging
 
 The following authentication events must be logged:
 - Successful login
 - Failed login attempt
-- Password change
-- Account lock/unlock
+- User logout
+- Password Change
 
 Audit logs must capture:
 - UserId
 - Timestamp
 - ActionType
 - IP address (optional)
+
+#### 5.0.8 Screen: Login
+
+**Description**
+
+User signs in with email and password; system returns a JWT access token (and optionally a refresh token).
+
+**API**
+- `POST /api/auth/login` (implementation may use e.g. `/api/v1/auth/login` per Assumption 9)
+
+**Request Body**
+```json
+{
+  "email": "user@example.com",
+  "password": "plaintext password"
+}
+```
+
+**Response (200)**
+```json
+{
+  "access_token": "JWT string",
+  "refresh_token": "opaque or JWT string",
+  "token_type": "bearer",
+  "expires_in": 3600
+}
+```
+
+**Validations**
+- Email required; valid format.
+- Password required.
+- User must exist and IsActive = true; otherwise 401.
+- Tenant the user is mapped to must be active; otherwise 403.
+
+**Business Rules**
+- Access token claims: `sub` (UserId), `email`, `tenant_id` (primary tenant), `is_system_user`, `permissions` (derived permission keys), `exp`.
+- `LastLoginAt` in USERS is updated on successful login.
+- Failed login MUST NOT reveal whether email or password is wrong (generic 401 message).
+- After 5 failed attempts, account locked for 15 minutes (per 5.0.6).
+
+**Error Handling**
+- Invalid credentials → `401 { "errorCode": "AUTH_INVALID_CREDENTIALS", "message": "Invalid email or password." }`
+- Inactive user → 401 (same generic message; do not expose account status).
+- Inactive tenant → 403.
+
+**Audit log:**
+- ActionType `USER_LOGIN`, EntityName `USER`, EntityId = UserId
+
+#### 5.0.9 Screen: Logout
+
+**API**
+- `POST /api/auth/logout`
+
+**Request Body**
+```json
+{ "refresh_token": "string" }
+```
+
+**Business Rules**
+- Refresh token is revoked (deleted or marked invalid).
+- Access token remains valid until expiry (stateless).
+- Response: 204 No Content.
+
+**Audit log:**
+- ActionType `USER_LOGOUT`, EntityName `USER`, EntityId = UserId
+
+#### 5.0.10 Screen: Change Password
+
+**API**
+- `POST /api/auth/change-password`
+
+**Request Body**
+```json
+{
+  "currentPassword": "string",
+  "newPassword": "string"
+}
+```
+
+**Validations**
+- Current password must match.
+- New password per 5.0.5 (length, complexity).
+- User must be authenticated.
+
+**Business Rules**
+- Password hash updated; `PasswordUpdatedAt` set.
+- Optional: invalidate existing refresh tokens.
+
+**Audit log:**
+- ActionType `USER_PASSWORD_CHANGE`, EntityName `USER`, EntityId = UserId. OldValue and NewValue must NOT contain password or hash.
+
+#### 5.0.11 Token Refresh
+
+**API**
+- `POST /api/auth/refresh`
+
+**Request Body**
+```json
+{ "refresh_token": "string" }
+```
+
+**Response (200)**
+
+Same shape as login (`new access_token`, `refresh_token`, `expires_in`).
+
+**Business Rules**
+- Refresh token validated against the REFRESH_TOKENS table using `TokenHash` (SHA-256 hash of the incoming token).
+- Old refresh token invalidated on use (rotation) — `IsRevoked` set to TRUE and `RevokedAt` set to current UTC timestamp.
+- A new refresh token record is inserted with a new `TokenHash` and `ExpiresAt`.
+- Expired or unknown token → 401.
+- Revoked token (IsRevoked = TRUE) → 401.
+
+**Data Model Note — REFRESH_TOKENS Table**
+
+Token rotation is implemented via the REFRESH_TOKENS table. Key column behavior:
+
+| Column | Behavior |
+|--------|----------|
+| TokenHash | SHA-256 hash of the issued refresh token; never plaintext. Used to look up the token on every refresh and logout request. |
+| ExpiresAt | UTC expiry timestamp set at token issuance. Tokens past this timestamp are treated as expired regardless of IsRevoked. |
+| IsRevoked | Set to TRUE when the token is consumed (rotation) or when the user logs out. Default FALSE. |
+| RevokedAt | Set to current UTC timestamp at the moment of revocation. NULL until revoked. |
+
+On logout (`POST /api/auth/logout`), the submitted refresh token is looked up by TokenHash, and IsRevoked is set to TRUE with RevokedAt recorded. The access token remains valid until its natural expiry (stateless).
+
+#### 5.0.12 Permission Keys
+
+- No module permission keys for login/logout (unauthenticated or bearer-only endpoints).
+- Change password and refresh require a valid access token (and optionally specific permission if you introduce one).
+
+#### 5.0.13 Edge Cases
+
+1. Login for inactive user → 401 (generic message).
+2. Login for user mapped to inactive tenant → 403.
+3. Refresh with already-used (rotated) token → 401.
+4. JWT missing required claim (`tenant_id`, `sub`) → 401.
+5. Change password with wrong current password → 401.
+6. Deactivate tenant/user after token issuance: token valid until expiry; next login or permission check reflects current state.
+
+#### 5.0.14 Non-Functional
+
+- Passwords and hashes MUST NOT appear in logs, audit snapshots (OldValue/NewValue), or API responses.
+- All APIs must support structured error response format (e.g. `errorCode`, `message`).
 
 ---
 
@@ -262,20 +412,20 @@ The Tenant Management module enables creation and lifecycle management of Tenant
 
 #### 5.1.3 Screen: Tenant List
 
-**Description:**
-Displays paginated list of Tenants.
+**Description**
+- Displays paginated list of Tenants.
 
-**API:**
-`GET /api/tenants`
+**API**
+- `GET /api/tenants`
 
 **Query Parameters**
 
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| pageNumber | required | — |
-| pageSize | required | — |
-| search | optional | Search by Tenant Name |
-| isActive | optional | — |
+| Parameter | Required |
+|-----------|----------|
+| pageNumber | required |
+| pageSize | required |
+| search | optional – search by Tenant Name |
+| isActive | optional |
 
 **Response Fields**
 
@@ -298,18 +448,17 @@ Displays paginated list of Tenants.
 - Invalid token → 401
 
 **Business Rules**
-- When isActive filter is not provided, only active tenants (IsActive = true) are returned by default. To include inactive tenants, pass isActive=false explicitly.
+- When isActive filter is not provided, only active tenants (IsActive = true) are returned by default. To include inactive tenants, pass `isActive=false` explicitly.
 - Sorting default: CreatedAt DESC
 - System Admin receives all tenants (no isolation filter applied).
 - Tenant Admin receives only the tenant matching their JWT tenant context (effectively one result).
 
 #### 5.1.4 Screen: Create Tenant
 
-**API:**
-`POST /api/tenants`
+**API**
+- `POST /api/tenants` (implementation may expose under versioned prefix e.g. `/api/v1/tenants`)
 
 **Request Body**
-
 ```json
 {
   "tenantName": "ABC Manufacturing",
@@ -322,12 +471,10 @@ Displays paginated list of Tenants.
   "secondaryContactPhone": "+1-555-000-5678"
 }
 ```
+Do not send TenantCode; the system generates it and returns it in the response (Assumption 8).
 
 **Validations**
 - TenantName required (max 150 chars)
-- TenantCode required (max 50 chars)
-- TenantCode must be unique
-- TenantName must be unique
 - Trim leading/trailing spaces
 - Special characters allowed except: `< > { }`
 - primaryContactName required (max 150 chars)
@@ -350,11 +497,10 @@ Displays paginated list of Tenants.
 
 #### 5.1.5 Screen: Update Tenant
 
-**API:**
-`PUT /api/tenants/{tenantId}`
+**API**
+- `PUT /api/tenants/{tenantId}`
 
 **Request Body**
-
 ```json
 {
   "tenantName": "Updated Name",
@@ -378,6 +524,8 @@ Displays paginated list of Tenants.
 - All contact fields optional on update
 - primaryContactEmail valid email format if provided
 - secondaryContactEmail valid email format if provided
+- tenantName max 150 chars if provided
+- Special characters not allowed in tenantName: `< > {}` if provided
 
 **Business Rules**
 - TenantCode cannot be modified
@@ -386,11 +534,10 @@ Displays paginated list of Tenants.
 
 #### 5.1.6 Activate / Deactivate Tenant
 
-**API:**
-`PATCH /api/tenants/{tenantId}/status`
+**API**
+- `PATCH /api/tenants/{tenantId}/status`
 
 **Request**
-
 ```json
 {
   "isActive": false,
@@ -410,10 +557,12 @@ Displays paginated list of Tenants.
 - Dependency exists → 400
 - Concurrency conflict → 409
 
+> **Note:** TENANT_USERS.IsActive is NOT modified when a tenant is deactivated. The pre-condition check ("no active users") is evaluated as: no USERS with IsActive = TRUE mapped to this tenant via TENANT_USERS. Mapping records are preserved for reactivation.
+
 #### 5.1.7 Get Tenant Details
 
-**API:**
-`GET /api/tenants/{tenantId}`
+**API**
+- `GET /api/tenants/{tenantId}`
 
 **Behavior**
 - Returns full tenant details
@@ -439,8 +588,8 @@ Log for:
 - Status Change
 
 Additional fields:
-- ActionType (CREATE / UPDATE / STATUS_CHANGE)
-- EntityName = "TENANT"
+- **ActionType** — use canonical values: `TENANT_CREATE` / `TENANT_UPDATE` / `TENANT_ACTIVATE` / `TENANT_DEACTIVATE`
+- EntityName = `"TENANT"`
 - EntityId = TenantId
 - OldValue (JSON snapshot)
 - NewValue (JSON snapshot)
@@ -461,7 +610,6 @@ Additional fields:
   - IsActive
 - API response time < 2 seconds for 1,000 tenants.
 - All APIs must support structured error response format:
-
 ```json
 {
   "errorCode": "TENANT_DUPLICATE",
@@ -496,21 +644,21 @@ Users are authenticated via the system's own JWT auth service using email and pa
 
 #### 5.2.3 Screen: User List
 
-**Description:**
-Displays paginated list of users within the selected Tenant.
+**Description**
+- Displays paginated list of users within the selected Tenant.
 
-**API:**
-`GET /api/users`
+**API**
+- `GET /api/users`
 
 **Query Parameters**
 
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| pageNumber | required | — |
-| pageSize | required | — |
-| search | optional | Name or email |
-| isActive | optional | — |
-| groupId | optional | — |
+| Parameter | Required |
+|-----------|----------|
+| pageNumber | required |
+| pageSize | required |
+| search | optional – name or email |
+| isActive | optional |
+| groupId | optional |
 
 **Response Fields**
 
@@ -538,11 +686,10 @@ Displays paginated list of users within the selected Tenant.
 
 #### 5.2.4 Screen: Create User
 
-**API:**
-`POST /api/users`
+**API**
+- `POST /api/users`
 
 **Request Body**
-
 ```json
 {
   "firstName": "John",
@@ -581,11 +728,10 @@ Displays paginated list of users within the selected Tenant.
 
 #### 5.2.5 Screen: Update User
 
-**API:**
-`PUT /api/users/{userId}`
+**API**
+- `PUT /api/users/{userId}`
 
 **Request Body**
-
 ```json
 {
   "firstName": "Updated",
@@ -612,11 +758,10 @@ Displays paginated list of users within the selected Tenant.
 
 #### 5.2.6 Activate / Deactivate User
 
-**API:**
-`PATCH /api/users/{userId}/status`
+**API**
+- `PATCH /api/users/{userId}/status`
 
 **Request**
-
 ```json
 {
   "isActive": false,
@@ -634,10 +779,12 @@ Displays paginated list of users within the selected Tenant.
 - Concurrency conflict → 409
 - Unauthorized → 403
 
+> **Note:** TENANT_USERS.IsActive is NOT modified when a user is deactivated. User access is blocked via USERS.IsActive = FALSE. The mapping record is preserved so tenant association is restored automatically on user reactivation.
+
 #### 5.2.7 Get User Details
 
-**API:**
-`GET /api/users/{userId}`
+**API**
+- `GET /api/users/{userId}`
 
 **Behavior**
 - Returns full user profile
@@ -667,9 +814,9 @@ Log for:
 - Group Assignment Changes
 
 Audit fields required:
-- EntityName = "USER"
+- EntityName = `"USER"`
 - EntityId = UserId
-- ActionType
+- **ActionType** — use canonical values: `USER_CREATE` / `USER_UPDATE` / `USER_ACTIVATE` / `USER_DEACTIVATE` / `GROUP_MEMBER_ADDED` / `GROUP_MEMBER_REMOVED`
 - OldValue (JSON snapshot)
 - NewValue (JSON snapshot)
 - CreatedAt
@@ -718,20 +865,20 @@ User Groups are logical collections of users used for role inheritance. Roles ca
 
 #### 5.3.3 Screen: User Group List
 
-**Description:**
-Displays paginated list of User Groups within selected Tenant.
+**Description**
+- Displays paginated list of User Groups within selected Tenant.
 
-**API:**
-`GET /api/user-groups`
+**API**
+- `GET /api/user-groups`
 
 **Query Parameters**
 
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| pageNumber | required | — |
-| pageSize | required | — |
-| search | optional | Group name |
-| isActive | optional | — |
+| Parameter | Required |
+|-----------|----------|
+| pageNumber | required |
+| pageSize | required |
+| search | optional – group name |
+| isActive | optional |
 
 **Response Fields**
 
@@ -757,11 +904,10 @@ Displays paginated list of User Groups within selected Tenant.
 
 #### 5.3.4 Screen: Create User Group
 
-**API:**
-`POST /api/user-groups`
+**API**
+- `POST /api/user-groups`
 
 **Request Body**
-
 ```json
 {
   "groupName": "Maintenance Team",
@@ -790,11 +936,10 @@ Displays paginated list of User Groups within selected Tenant.
 
 #### 5.3.5 Screen: Update User Group
 
-**API:**
-`PUT /api/user-groups/{groupId}`
+**API**
+- `PUT /api/user-groups/{groupId}`
 
 **Request Body**
-
 ```json
 {
   "groupName": "Updated Group Name",
@@ -821,11 +966,10 @@ Displays paginated list of User Groups within selected Tenant.
 
 #### 5.3.6 Activate / Deactivate User Group
 
-**API:**
-`PATCH /api/user-groups/{groupId}/status`
+**API**
+- `PATCH /api/user-groups/{groupId}/status`
 
 **Request**
-
 ```json
 {
   "isActive": false,
@@ -847,10 +991,12 @@ Displays paginated list of User Groups within selected Tenant.
 - Dependency exists → 400
 - Concurrency conflict → 409
 
+> **Note:** GROUP_ROLES.IsActive is NOT modified when a group or role is deactivated. Permission exclusion is handled by the derived permission calculation (5.5.6) which skips records where UserGroup.IsActive = FALSE or Role.IsActive = FALSE.
+
 #### 5.3.7 Get User Group Details
 
-**API:**
-`GET /api/user-groups/{groupId}`
+**API**
+- `GET /api/user-groups/{groupId}`
 
 **Behavior**
 - Returns group details, and assigned roles
@@ -878,9 +1024,9 @@ Log for:
 - Role Assignment Changes
 
 Audit fields required:
-- EntityName = "USER_GROUP"
+- EntityName = `"USER_GROUP"`
 - EntityId = GroupId
-- ActionType
+- **ActionType** — use canonical values: `GROUP_CREATE` / `GROUP_UPDATE` / `GROUP_ACTIVATE` / `GROUP_DEACTIVATE` / `GROUP_MEMBER_ADDED` / `GROUP_MEMBER_REMOVED`
 - OldValue (JSON snapshot)
 - NewValue (JSON snapshot)
 - CreatedAt
@@ -930,20 +1076,20 @@ A Role represents a collection of permissions. Roles are assigned to User Groups
 
 #### 5.4.3 Screen: Role List
 
-**Description:**
-Displays paginated list of Roles within selected Tenant.
+**Description**
+- Displays paginated list of Roles within selected Tenant.
 
-**API:**
-`GET /api/roles`
+**API**
+- `GET /api/roles`
 
 **Query Parameters**
 
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| pageNumber | required | — |
-| pageSize | required | — |
-| search | optional | Role name |
-| isActive | optional | — |
+| Parameter | Required |
+|-----------|----------|
+| pageNumber | required |
+| pageSize | required |
+| search | optional – role name |
+| isActive | optional |
 
 **Response Fields**
 
@@ -969,11 +1115,10 @@ Displays paginated list of Roles within selected Tenant.
 
 #### 5.4.4 Screen: Create Role
 
-**API:**
-`POST /api/roles`
+**API**
+- `POST /api/roles`
 
 **Request Body**
-
 ```json
 {
   "roleName": "Maintenance Supervisor",
@@ -1002,11 +1147,10 @@ Displays paginated list of Roles within selected Tenant.
 
 #### 5.4.5 Screen: Update Role
 
-**API:**
-`PUT /api/roles/{roleId}`
+**API**
+- `PUT /api/roles/{roleId}`
 
 **Request Body**
-
 ```json
 {
   "roleName": "Updated Role Name",
@@ -1033,11 +1177,10 @@ Displays paginated list of Roles within selected Tenant.
 
 #### 5.4.6 Activate / Deactivate Role
 
-**API:**
-`PATCH /api/roles/{roleId}/status`
+**API**
+- `PATCH /api/roles/{roleId}/status`
 
 **Request**
-
 ```json
 {
   "isActive": false,
@@ -1059,10 +1202,12 @@ Displays paginated list of Roles within selected Tenant.
 - Dependency exists → 400
 - Concurrency conflict → 409
 
+> **Note:** GROUP_ROLES.IsActive is NOT modified when a role is deactivated. Permission exclusion is handled by the derived permission calculation (5.5.6) which skips records where Role.IsActive = FALSE.
+
 #### 5.4.7 Get Role Details
 
-**API:**
-`GET /api/roles/{roleId}`
+**API**
+- `GET /api/roles/{roleId}`
 
 **Behavior**
 - Returns role details
@@ -1091,9 +1236,9 @@ Log for:
 - Permission Assignment Changes
 
 Audit fields required:
-- EntityName = "ROLE"
+- EntityName = `"ROLE"`
 - EntityId = RoleId
-- ActionType
+- **ActionType** — use canonical values: `ROLE_CREATE` / `ROLE_UPDATE` / `ROLE_ACTIVATE` / `ROLE_DEACTIVATE` / `ROLE_PERMISSION_ASSIGN` / `ROLE_PERMISSION_REMOVE`
 - OldValue (JSON snapshot)
 - NewValue (JSON snapshot)
 - CreatedAt
@@ -1126,10 +1271,11 @@ Audit fields required:
 
 The Permission Management module defines the system-wide Role-Based Access Control (RBAC) framework used to enforce module-level and action-level access across the application.
 
-Permissions are maintained in the global master table MODULE_PERMISSIONS. Permissions are assigned only to Roles (refer Section 5.4 Role Management). Users inherit permissions indirectly through User Groups and Roles within their respective Tenant.
+- Permissions are maintained in the global master table MODULE_PERMISSIONS.
+- Permissions are assigned only to Roles (refer Section 5.4 Role Management).
+- Users inherit permissions indirectly through User Groups and Roles within their respective Tenant.
 
 **Permission Evaluation Flow**
-
 ```
 User
 → USER_GROUP_USERS
@@ -1154,8 +1300,8 @@ User
 
 Permissions are stored in the MODULE_PERMISSIONS table with the following structure:
 
-| Column | Type | Notes |
-|--------|------|-------|
+| Field | Type | Notes |
+|-------|------|-------|
 | ModulePermissionId | UUID | Primary Key |
 | ModuleName | VARCHAR(100) | NOT NULL |
 | PermissionName | VARCHAR(50) | NOT NULL |
@@ -1174,13 +1320,8 @@ Permissions are stored in the MODULE_PERMISSIONS table with the following struct
 **PermissionKey Rules**
 - Must be globally unique.
 - Must follow format: `UPPER(ModuleName) + '_' + UPPER(PermissionName)`
-
-Examples:
-- USER_CREATE
-- USER_VIEW
-- TENANT_UPDATE
-
-PermissionKey cannot be modified after creation.
+- Examples: `USER_CREATE`, `USER_VIEW`, `TENANT_UPDATE`
+- PermissionKey cannot be modified after creation.
 
 #### 5.5.3 Permission Enforcement Rules
 
@@ -1198,35 +1339,34 @@ PermissionKey cannot be modified after creation.
 
 #### 5.5.4 Screen: Permission List
 
-**Description:**
-Displays list of system-level permissions. Accessible only to System Admin. Tenant Admin and other users must receive HTTP 403.
+**Description**
+- Displays list of system-level permissions.
+- Accessible only to System Admin.
+- Tenant Admin and other users must receive HTTP 403.
 
-**API:**
-`GET /api/permissions`
+**API**
+- `GET /api/permissions`
 
 **Query Parameters**
 
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| pageNumber | required | — |
-| pageSize | required | Max 100 |
-| search | optional | ModuleName or PermissionKey |
-| isActive | optional | — |
+| Parameter | Required |
+|-----------|----------|
+| pageNumber | required |
+| pageSize | required, max 100 |
+| search | optional – ModuleName or PermissionKey |
+| isActive | optional |
 
 **Response Fields**
-
-| Field |
-|-------|
-| ModulePermissionId |
-| ModuleName |
-| PermissionName |
-| PermissionKey |
-| Description |
-| IsActive |
-| CreatedAt |
-| CreatedBy |
-| UpdatedAt |
-| UpdatedBy |
+- ModulePermissionId
+- ModuleName
+- PermissionName
+- PermissionKey
+- Description
+- IsActive
+- CreatedAt
+- CreatedBy
+- UpdatedAt
+- UpdatedBy
 
 **Business Rules**
 - Permissions are global master data.
@@ -1241,7 +1381,7 @@ Permissions are assigned only during:
 - Role Creation (Section 5.4.4)
 - Role Update (Section 5.4.5)
 
-**Mapping Table: ROLE_MODULE_PERMISSIONS**
+**Mapping Table:** ROLE_MODULE_PERMISSIONS
 
 Structure:
 - RoleId – FK → ROLES.RoleId
@@ -1271,6 +1411,10 @@ Effective permissions for a User are calculated as:
 - If Permission inactive → ignored.
 - Duplicate inherited permissions evaluated once.
 
+> TENANT_USERS.IsActive = TRUE must also be satisfied. This allows explicit removal of a user from a tenant (without globally deactivating the user) to be respected in permission evaluation.
+
+> ROLE_MODULE_PERMISSIONS.IsActive = TRUE must be satisfied for a permission to be included in evaluation. This allows a specific role-permission mapping to be deactivated independently without affecting the role or permission globally.
+
 #### 5.5.7 Audit Logging Requirements
 
 Audit logging required for:
@@ -1280,16 +1424,13 @@ Audit logging required for:
 - Role-Permission assignment changes
 
 **Audit Fields**
-
-| Field | Value |
-|-------|-------|
-| EntityName | "MODULE_PERMISSION" or "ROLE_MODULE_PERMISSION" |
-| EntityId | — |
-| ActionType | CREATE / UPDATE / STATUS_CHANGE / ASSIGN / UNASSIGN |
-| OldValue | JSON snapshot |
-| NewValue | JSON snapshot |
-| CreatedAt | — |
-| CreatedBy | — |
+- EntityName = `"MODULE_PERMISSION"` or `"ROLE_MODULE_PERMISSION"`
+- EntityId
+- **ActionType** — use canonical values: `PERMISSION_CREATE` / `PERMISSION_UPDATE` / `PERMISSION_ACTIVATE` / `PERMISSION_DEACTIVATE` / `ROLE_PERMISSION_ASSIGN` / `ROLE_PERMISSION_REMOVE`
+- OldValue (JSON snapshot)
+- NewValue (JSON snapshot)
+- CreatedAt
+- CreatedBy
 
 #### 5.5.8 Edge Cases
 
@@ -1313,7 +1454,6 @@ Audit logging required for:
   - Permission status changed
   - Group-role mapping changed
 - Structured error response required:
-
 ```json
 {
   "errorCode": "PERMISSION_DENIED",
@@ -1345,17 +1485,17 @@ Audit logs are stored in the AUDIT_LOGS table.
 
 Each audit entry must contain the following attributes:
 
-| Field | Type / Notes |
-|-------|-------------|
-| AuditId | UUID (Primary Key, system generated) |
-| EntityName | Name of the entity affected (e.g., TENANT, USER, USER_GROUP, ROLE, ROLE_MODULE_PERMISSION) |
-| EntityId | UUID of the entity record affected |
-| ActionType | Operation performed (CREATE, UPDATE, ACTIVATE, DEACTIVATE, DELETE, ASSIGN, REMOVE) |
-| OldValue | JSON snapshot of the entity before modification (NULL for CREATE operations) |
-| NewValue | JSON snapshot of the entity after modification (NULL for DELETE operations) |
-| ChangedBy | UUID referencing Users.UserId who performed the action |
-| ChangedAt | Timestamp (UTC) when the action occurred |
-| TenantId | UUID referencing Tenants.TenantId for tenant-scoped entities |
+| Field | Type | Notes |
+|-------|------|-------|
+| AuditId | UUID | Primary Key, system generated |
+| EntityName | string | Name of the entity affected (e.g., TENANT, USER, USER_GROUP, ROLE, ROLE_MODULE_PERMISSION) |
+| EntityId | UUID | UUID of the entity record affected |
+| ActionType | string | Operation performed. Must be one of the canonical ActionType values defined in the Logical Data Model. |
+| OldValue | JSON | JSON snapshot of the entity before modification (NULL for CREATE operations) |
+| NewValue | JSON | JSON snapshot of the entity after modification (NULL for DELETE operations) |
+| ChangedBy | UUID | FK referencing Users.UserId who performed the action |
+| ChangedAt | TIMESTAMP | UTC timestamp when the action occurred |
+| TenantId | UUID | FK referencing Tenants.TenantId for tenant-scoped entities |
 
 **Notes:**
 - OldValue and NewValue must store the entire entity snapshot in JSON format.
@@ -1377,6 +1517,9 @@ Audit entries must be generated for the following operations within the User Man
 - User profile update
 - User activation
 - User deactivation
+- User login
+- User logout
+- User password change
 
 **User Group Events**
 - User group creation
@@ -1406,38 +1549,33 @@ Audit entries must be generated for the following operations within the User Man
 
 #### 5.6.4 API: Retrieve Audit Logs
 
-Audit logs may be retrieved through an API endpoint designed for administrative monitoring and investigation.
-
-**API Endpoint:**
-`GET /api/audit-logs`
+**API Endpoint**
+- `GET /api/audit-logs`
 
 **Query Parameters**
 
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| pageNumber | required | — |
-| pageSize | required | — |
-| entityName | optional | — |
-| entityId | optional | — |
-| actionType | optional | — |
-| changedBy | optional | — |
-| startDate | optional | — |
-| endDate | optional | — |
-| tenantId | optional | — |
+| Parameter | Required |
+|-----------|----------|
+| pageNumber | required |
+| pageSize | required |
+| entityName | optional |
+| entityId | optional |
+| actionType | optional |
+| changedBy | optional |
+| startDate | optional |
+| endDate | optional |
+| tenantId | optional |
 
 **Response Fields**
-
-| Field |
-|-------|
-| AuditId |
-| EntityName |
-| EntityId |
-| ActionType |
-| OldValue |
-| NewValue |
-| ChangedBy |
-| ChangedAt |
-| TenantId |
+- AuditId
+- EntityName
+- EntityId
+- ActionType
+- OldValue
+- NewValue
+- ChangedBy
+- ChangedAt
+- TenantId
 
 **Validation Rules**
 - Pagination is mandatory.
@@ -1457,8 +1595,6 @@ Access to audit logs must be restricted based on user permissions.
 
 #### 5.6.6 Edge Cases
 
-The following scenarios must be handled correctly by the audit logging mechanism.
-
 - Multiple updates to the same entity must generate separate audit records.
 - If a transaction fails or is rolled back, no audit entry must be recorded.
 - Concurrent updates must generate independent audit entries with accurate timestamps.
@@ -1466,10 +1602,8 @@ The following scenarios must be handled correctly by the audit logging mechanism
 
 #### 5.6.7 Non-Functional Enforcement Specific to Audit Logging
 
-The audit logging mechanism must comply with the following non-functional requirements.
-
 - Audit log writes must not increase API response time by more than 20 ms.
-- Indexes must be created on the following columns:
+- Indexes must be created on the following columns (mentioned in Logical Data Model):
   - EntityName
   - EntityId
   - TenantId
@@ -1545,7 +1679,7 @@ Indexes defined in the Logical Data Model must be implemented.
 
 ## 8. Dependencies
 
-- Own JWT Authentication Service (`POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`) — see Auth Module spec
+- Own JWT Authentication Service (`POST /api/auth/login`, `POST /api/auth/refresh`) — see Auth Module spec
 - Database layer implementation
 - Permission seeding (MODULE_PERMISSIONS master data)
 

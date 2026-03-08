@@ -14,6 +14,7 @@ class Settings(BaseSettings):
 
     backend_host: str = "0.0.0.0"
     backend_port: int = 8000
+    database_url: str = "postgresql+asyncpg://user:pass@localhost:5432/dbname"
 
 
 def get_settings() -> Settings:

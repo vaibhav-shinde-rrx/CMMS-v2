@@ -8,6 +8,18 @@ alwaysApply: true
 Auto-generated from all feature plans. Last updated: 2026-03-06
 
 ## Active Technologies
+- Python 3.12+ (per constitution and project) + FastAPI, SQLModel, Pydantic v2, SQLAlchemy 2.x (async), Alembic, asyncpg, uv (002-db-migrations-auth-audit)
+- PostgreSQL 16+; AsyncEngine + AsyncSession; migrations via Alembic (async-capable) (002-db-migrations-auth-audit)
+- Node 20 LTS (existing; constitution Stack Reference), npm (single lockfile). + Existing frontend stack (Vite, React, TypeScript, ESLint); Docker Compose; Adminer official image. (003-docker-build-adminer)
+- N/A (no new persistent data; Adminer connects to existing PostgreSQL). (003-docker-build-adminer)
+- Python 3.12+ (backend), Node 20 LTS (frontend Docker build) + FastAPI, Pydantic v2, uv (backend); React 18+, Vite, npm (frontend); Docker Compose, Adminer image (003-docker-build-adminer)
+- N/A for this feature (uses existing PostgreSQL; no schema changes) (003-docker-build-adminer)
+- [e.g., Python 3.11, Swift 5.9, Rust 1.75 or NEEDS CLARIFICATION] + [e.g., FastAPI, UIKit, LLVM or NEEDS CLARIFICATION] (003-docker-build-adminer)
+- [if applicable, e.g., PostgreSQL, CoreData, files or N/A] (003-docker-build-adminer)
+- Python 3.12 (backend), Node 20 LTS (frontend build), shell/compose for Docker + FastAPI, uvicorn, uv + pyproject.toml (backend); Vite, npm (frontend); Docker Compose, PostgreSQL 16, Adminer (004-docker-stack-startup)
+- PostgreSQL (existing); no schema changes in this feature (004-docker-stack-startup)
+- Python 3.12+ + FastAPI, SQLModel, Pydantic v2, Alembic, SQLAlchemy 2.x (async), asyncpg (005-schema-ldm-alignment)
+- PostgreSQL 16+; schema changes only (migrations 008, 009, 010) (005-schema-ldm-alignment)
 
 - Python 3.12+ (backend), TypeScript (strict) (frontend) + FastAPI, Pydantic v2, uv (backend); React 18+, Vite, Tailwind CSS, shadcn/ui, TanStack Router, TanStack Query (frontend) (001-foundation-scaffold)
 
@@ -28,8 +40,10 @@ cd src; pytest; ruff check .
 Python 3.12+ (backend), TypeScript (strict) (frontend): Follow standard conventions
 
 ## Recent Changes
+- 005-schema-ldm-alignment: Added Python 3.12+ + FastAPI, SQLModel, Pydantic v2, Alembic, SQLAlchemy 2.x (async), asyncpg
+- 004-docker-stack-startup: Added Python 3.12 (backend), Node 20 LTS (frontend build), shell/compose for Docker + FastAPI, uvicorn, uv + pyproject.toml (backend); Vite, npm (frontend); Docker Compose, PostgreSQL 16, Adminer
+- 003-docker-build-adminer: Added [e.g., Python 3.11, Swift 5.9, Rust 1.75 or NEEDS CLARIFICATION] + [e.g., FastAPI, UIKit, LLVM or NEEDS CLARIFICATION]
 
-- 001-foundation-scaffold: Added Python 3.12+ (backend), TypeScript (strict) (frontend) + FastAPI, Pydantic v2, uv (backend); React 18+, Vite, Tailwind CSS, shadcn/ui, TanStack Router, TanStack Query (frontend)
 
 <!-- MANUAL ADDITIONS START -->
 <!-- MANUAL ADDITIONS END -->

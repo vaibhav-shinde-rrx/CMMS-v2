@@ -1,24 +1,39 @@
-# CMMS stack: backend, frontend, postgres. Optional adminer.
+# CMMS stack: backend, frontend, postgres, adminer (DB admin UI).
+# Optional: copy .env.example to .env and set POSTGRES_* etc. Compose substitutes ${VAR} from host .env or shell.
+# Backend always gets DATABASE_URL with host "postgres" so it can reach the DB in Docker.
 services:
   backend:
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
+    # Optional: add env_file: .env to load more vars; DATABASE_URL is set below for Docker.
     ports:
       - "8000:8000"
     environment:
       - BACKEND_HOST=0.0.0.0
       - BACKEND_PORT=8000
-    # No DATABASE_URL required for Phase 1; backend starts without DB
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-cmms}:${POSTGRES_PASSWORD:-changethis}@postgres:5432/${POSTGRES_DB:-cmms}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 90s
+    restart: on-failure
 
+  # Host port configurable: on Windows, port 80 often requires admin or is reserved; default 8081 avoids bind errors.
   frontend:
     build:
       context: .
       dockerfile: docker/frontend.Dockerfile
     ports:
-      - "80:80"
+      - "${FRONTEND_PORT:-8081}:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   postgres:
     image: postgres:16-alpine
@@ -28,15 +43,20 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-cmms}
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    # Used by backend in later phases
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
 
-  # Optional: DB admin UI (enable in compose.override if needed)
-  # adminer:
-  #   image: adminer:latest
-  #   ports:
-  #     - "8080:8080"
-  #   depends_on:
-  #     - postgres
+  # Adminer: DB admin UI at http://127.0.0.1:8080 (or ADMINER_PORT). Localhost-only binding.
+  adminer:
+    image: adminer:latest
+    ports:
+      - "127.0.0.1:${ADMINER_PORT:-8080}:8080"
+    depends_on:
+      - postgres
 
 volumes:
   postgres_data:

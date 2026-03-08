@@ -1,16 +1,19 @@
-# Multi-stage frontend Dockerfile (build then nginx)
-# Stage 1: build
-FROM node:20-alpine AS builder
+# Multi-stage frontend: install → build → serve (nginx).
+# Node 20.19-alpine satisfies dependency engine requirements (>=20.19); lock file must be generated with Node >=20.19 for npm ci.
+
+# --- Install: npm deps only ---
+FROM node:20.19-alpine AS install
 WORKDIR /app
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
 
-COPY frontend/package.json frontend/package-lock.json* ./
-RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
-
+# --- Build: produce dist/ ---
+FROM install AS build
 COPY frontend/ ./
 RUN npm run build
 
-# Stage 2: serve with nginx
-FROM nginx:alpine AS runtime
-COPY --from=builder /app/dist /usr/share/nginx/html
+# --- Serve: nginx static ---
+FROM nginx:alpine AS serve
+COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
