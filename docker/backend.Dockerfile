@@ -1,4 +1,4 @@
-# Multi-stage backend Dockerfile (uv)
+# Multi-stage backend Dockerfile (uv). Pinned deps from backend/pyproject.toml and backend/uv.lock.
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
 WORKDIR /app
 COPY backend/ ./

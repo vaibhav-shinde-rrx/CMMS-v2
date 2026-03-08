@@ -20,6 +20,10 @@ Auto-generated from all feature plans. Last updated: 2026-03-06
 - PostgreSQL (existing); no schema changes in this feature (004-docker-stack-startup)
 - Python 3.12+ + FastAPI, SQLModel, Pydantic v2, Alembic, SQLAlchemy 2.x (async), asyncpg (005-schema-ldm-alignment)
 - PostgreSQL 16+; schema changes only (migrations 008, 009, 010) (005-schema-ldm-alignment)
+- Python 3.12+ (per constitution and project) + FastAPI, PyJWT, passlib[bcrypt], Pydantic v2, SQLModel, SQLAlchemy 2.x (async), asyncpg, Alembic (006-own-auth-authorization)
+- PostgreSQL 16+ (existing); USERS, REFRESH_TOKENS, AUDIT_LOG, TENANT_USERS, USER_GROUP_USERS, GROUP_ROLES, ROLES, ROLE_MODULE_PERMISSIONS, MODULE_PERMISSIONS (006-own-auth-authorization)
+- Python 3.12+ (backend), TypeScript strict (frontend) + FastAPI, SQLModel, Pydantic v2, PyJWT, passlib[bcrypt], Alembic, SQLAlchemy 2.x (async), asyncpg (006-own-auth-authorization)
+- PostgreSQL 16+; existing LDM tables (users, refresh_tokens, audit_log, tenant_users, user_group_users, group_roles, roles, role_module_permissions, module_permissions, tenants) (006-own-auth-authorization)
 
 - Python 3.12+ (backend), TypeScript (strict) (frontend) + FastAPI, Pydantic v2, uv (backend); React 18+, Vite, Tailwind CSS, shadcn/ui, TanStack Router, TanStack Query (frontend) (001-foundation-scaffold)
 
@@ -40,9 +44,9 @@ cd src; pytest; ruff check .
 Python 3.12+ (backend), TypeScript (strict) (frontend): Follow standard conventions
 
 ## Recent Changes
+- 006-own-auth-authorization: Added Python 3.12+ (backend), TypeScript strict (frontend) + FastAPI, SQLModel, Pydantic v2, PyJWT, passlib[bcrypt], Alembic, SQLAlchemy 2.x (async), asyncpg
+- 006-own-auth-authorization: Added Python 3.12+ (per constitution and project) + FastAPI, PyJWT, passlib[bcrypt], Pydantic v2, SQLModel, SQLAlchemy 2.x (async), asyncpg, Alembic
 - 005-schema-ldm-alignment: Added Python 3.12+ + FastAPI, SQLModel, Pydantic v2, Alembic, SQLAlchemy 2.x (async), asyncpg
-- 004-docker-stack-startup: Added Python 3.12 (backend), Node 20 LTS (frontend build), shell/compose for Docker + FastAPI, uvicorn, uv + pyproject.toml (backend); Vite, npm (frontend); Docker Compose, PostgreSQL 16, Adminer
-- 003-docker-build-adminer: Added [e.g., Python 3.11, Swift 5.9, Rust 1.75 or NEEDS CLARIFICATION] + [e.g., FastAPI, UIKit, LLVM or NEEDS CLARIFICATION]
 
 
 <!-- MANUAL ADDITIONS START -->

@@ -5,6 +5,7 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.security import hash_password
 from app.models import (
     GroupRole,
     ModulePermission,
@@ -18,6 +19,7 @@ from app.models import (
 )
 
 # Seed constants (get-or-create keys)
+# Seed password must be at most 72 bytes UTF-8 (bcrypt limit). "SystemPass1!" is 12 bytes.
 SYSTEM_EMAIL = "system@system.local"
 TENANT_CODE = "SYSTEM"
 TENANT_NAME = "System"
@@ -41,7 +43,12 @@ async def seed(session: AsyncSession) -> None:
             last_name="Admin",
             is_system_user=True,
             auth_provider="LOCAL",
+            password_hash=hash_password("SystemPass1!"),
         )
+        session.add(system_user)
+        await session.flush()
+    elif system_user.password_hash is None:
+        system_user.password_hash = hash_password("SystemPass1!")
         session.add(system_user)
         await session.flush()
 
