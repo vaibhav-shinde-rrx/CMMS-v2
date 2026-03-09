@@ -20,7 +20,8 @@ from app.models import (
 
 # Seed constants (get-or-create keys)
 # Seed password must be at most 72 bytes UTF-8 (bcrypt limit). "SystemPass1!" is 12 bytes.
-SYSTEM_EMAIL = "system@system.local"
+# Email must be validator-acceptable (login API uses EmailStr) so e.g. real format; changed from system@system.local (see spec 006).
+SYSTEM_EMAIL = "vaibhavshinderrx@gmail.com"
 TENANT_CODE = "SYSTEM"
 TENANT_NAME = "System"
 ROLE_NAME = "System Admin"

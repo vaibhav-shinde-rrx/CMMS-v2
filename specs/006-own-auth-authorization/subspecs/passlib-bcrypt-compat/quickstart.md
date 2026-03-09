@@ -26,13 +26,13 @@ docker compose up --build
 
 ## 3. Verify seed and login
 
-- **Seed**: System Admin user exists with a stored password hash (e.g. `system@system.local` with the seeded password from parent 006).
+- **Seed**: System Admin user exists with a stored password hash (email and password from parent 006 / `backend/app/db/init_db.py`; current dev: `vaibhavshinderrx@gmail.com` / `SystemPass1!`).
 - **Login**: From host or another container:
 
   ```bash
   curl -s -X POST http://localhost:8000/api/v1/auth/login \
     -H "Content-Type: application/json" \
-    -d '{"email":"system@system.local","password":"SystemPass1!"}'
+    -d '{"email":"vaibhavshinderrx@gmail.com","password":"SystemPass1!"}'
   ```
 
   **Expected**: HTTP 200 and JSON with `access_token`, `refresh_token`, `token_type`, `expires_in`.

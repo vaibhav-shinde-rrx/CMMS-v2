@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Validate auth quickstart: login, GET /users/me, refresh, logout, change-password.
-Run with backend up and seed applied (e.g. system@system.local / SystemPass1!).
+Run with backend up and seed applied. Uses same email/password as backend/app/db/init_db.py (SYSTEM_EMAIL and seed password).
 Usage: from backend/ run: uv run python scripts/validate_auth_quickstart.py [BASE_URL]
 Default BASE_URL=http://localhost:8000
 Exit 0 if all steps pass; 1 otherwise.
@@ -17,8 +17,10 @@ except ImportError:
     print("Need httpx: uv add httpx", file=sys.stderr)
     sys.exit(1)
 
+from app.db.init_db import SYSTEM_EMAIL
+
 BASE_URL = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8000").rstrip("/")
-EMAIL = "system@system.local"
+EMAIL = SYSTEM_EMAIL
 PASSWORD = "SystemPass1!"
 NEW_PASSWORD = "NewSystemPass2!"
 

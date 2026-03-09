@@ -178,6 +178,18 @@ After a defined number of consecutive failed login attempts (e.g. 5), the system
 - API paths and request/response shapes align with FRD §5.0 (e.g. login, logout, change-password, refresh); implementations may use a versioned prefix (e.g. /api/v1).
 - User registration (public self-service) is out of scope for this feature; users are created via admin or other flows (e.g. future User Management APIs).
 
+## Seed / bootstrap credentials (source of truth)
+
+The seed creates a single **System Admin** user for dev/test. Email and password are defined in **`backend/app/db/init_db.py`** (`SYSTEM_EMAIL` and the literal passed to `hash_password`). These values are for bootstrap only and should be changed when actually using the system or for production.
+
+- **Source of truth**: `backend/app/db/init_db.py` (constants `SYSTEM_EMAIL` and the seed password string).
+- **Why the seed email format**: The login API validates the request body with Pydantic `EmailStr`, which rejects special-use domains (e.g. `system@system.local`). The seed email is therefore set to a validator-acceptable address so login works without code changes to validation.
+- **Current dev seed** (as of 2026-03-09): email `vaibhavshinderrx@gmail.com`, password `SystemPass1!`. All quickstarts, manual testing guides, and tests that reference the seeded System Admin must use these values or import `SYSTEM_EMAIL` from `app.db.init_db`.
+
+### Changelog / alignment
+
+- **2026-03-09**: Seed email changed from `system@system.local` to a validator-acceptable email (`vaibhavshinderrx@gmail.com`) so that login via POST /api/v1/auth/login succeeds (422 was caused by email-validator rejecting `.local`). Spec, quickstarts, and subspec docs updated to keep spec as source of truth; implementation remains in init_db.
+
 ## Dependencies
 
 - Existing USERS table with PasswordHash, FailedLoginAttempts, IsLocked, LockoutUntil, LastLoginAt, PasswordUpdatedAt, IsActive, and tenant association (TENANT_USERS).

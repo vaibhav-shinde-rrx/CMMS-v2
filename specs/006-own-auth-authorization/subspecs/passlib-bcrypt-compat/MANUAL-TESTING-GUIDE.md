@@ -45,20 +45,20 @@ You would see one of:
 
 ## 2. Login with Seeded System Admin
 
-The seed creates a System Admin user with email `system@system.local` and password `SystemPass1!`.
+The seed creates a System Admin user; email and password are in `backend/app/db/init_db.py` (current dev: `vaibhavshinderrx@gmail.com` / `SystemPass1!`).
 
 ### Option A: curl (Git Bash / WSL / Linux)
 
 ```bash
 curl -s -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"system@system.local","password":"SystemPass1!"}'
+  -d '{"email":"vaibhavshinderrx@gmail.com","password":"SystemPass1!"}'
 ```
 
 ### Option B: PowerShell
 
 ```powershell
-$body = @{ email = "system@system.local"; password = "SystemPass1!" } | ConvertTo-Json
+$body = @{ email = "vaibhavshinderrx@gmail.com"; password = "SystemPass1!" } | ConvertTo-Json
 Invoke-RestMethod -Uri "http://localhost:8000/api/v1/auth/login" -Method Post -Body $body -ContentType "application/json"
 ```
 
@@ -136,7 +136,7 @@ except ValueError as e:
 | Step | Action | Pass criteria |
 |------|--------|----------------|
 | 1 | `docker compose up --build` | Backend starts; no startup/traceback errors |
-| 2 | POST /api/v1/auth/login with `system@system.local` / `SystemPass1!` | 200 + access_token, refresh_token |
+| 2 | POST /api/v1/auth/login with seed credentials (see init_db; e.g. `vaibhavshinderrx@gmail.com` / `SystemPass1!`) | 200 + access_token, refresh_token |
 | 3 | (Optional) GET /users/me with token | 200 + user payload |
 | 4 | `uv run python -m pytest tests/ -v` | All tests pass (DB tests may skip if no DB) |
 | 5 | (Optional) 73-byte password in hash_password | ValueError with “at most 72 bytes” |

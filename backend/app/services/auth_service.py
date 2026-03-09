@@ -28,7 +28,13 @@ _UNKNOWN_USER_ID = uuid.UUID("00000000-0000-0000-0000-000000000000")
 
 
 def _now_utc() -> datetime:
+    """Timezone-aware UTC (for in-memory comparisons)."""
     return datetime.now(timezone.utc)
+
+
+def _now_utc_naive() -> datetime:
+    """Naive UTC for DB columns (TIMESTAMP WITHOUT TIME ZONE). Avoids asyncpg naive/aware mismatch."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _is_locked(user: "User") -> bool:
@@ -53,7 +59,7 @@ def _apply_lockout(user: "User") -> None:
     """Set lockout after threshold failed attempts."""
     settings = get_settings()
     user.is_locked = True
-    user.lockout_until = _now_utc() + timedelta(minutes=settings.lockout_duration_minutes)
+    user.lockout_until = _now_utc_naive() + timedelta(minutes=settings.lockout_duration_minutes)
 
 
 async def _primary_tenant_id(
@@ -162,7 +168,7 @@ async def login(
         )
 
     _clear_lockout(user)
-    user.last_login_at = _now_utc()
+    user.last_login_at = _now_utc_naive()
     await user_repo.update(user)
 
     permissions = await resolve_permissions_for_user_in_tenant(session, user.user_id, primary_tenant_id)
@@ -177,7 +183,7 @@ async def login(
 
     refresh_plain = secrets.token_urlsafe(32)
     refresh_hash = hash_refresh_token(refresh_plain)
-    expires_at = _now_utc() + timedelta(days=settings.jwt_refresh_expires_days)
+    expires_at = _now_utc_naive() + timedelta(days=settings.jwt_refresh_expires_days)
     await refresh_repo.create(refresh_hash, user.user_id, expires_at)
 
     await log_auth_event(
@@ -248,7 +254,7 @@ async def refresh(
     )
     new_refresh_plain = secrets.token_urlsafe(32)
     new_refresh_hash = hash_refresh_token(new_refresh_plain)
-    expires_at = _now_utc() + timedelta(days=settings.jwt_refresh_expires_days)
+    expires_at = _now_utc_naive() + timedelta(days=settings.jwt_refresh_expires_days)
     await refresh_repo.create(new_refresh_hash, user.user_id, expires_at)
 
     return TokenResponse(
@@ -333,7 +339,7 @@ async def change_password(
         raise ChangePasswordError(err, error_code="VALIDATION_ERROR", http_status=400)
 
     user.password_hash = hash_password(new_password)
-    user.password_updated_at = _now_utc()
+    user.password_updated_at = _now_utc_naive()
     await user_repo.update(user)
     await refresh_repo.revoke_all_for_user(user_id)
 

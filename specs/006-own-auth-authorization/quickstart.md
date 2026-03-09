@@ -96,19 +96,19 @@ When the backend starts, its **lifespan** (in `backend/app/main.py`) does two th
 
 | Entity | Details |
 |--------|--------|
-| **System user** | Email `system@system.local`, password `SystemPass1!`, `auth_provider=LOCAL`, `is_system_user=True`. Created with a bcrypt password hash; if the user already exists but has no password, seed sets `SystemPass1!`. |
+| **System user** | Email and password from `backend/app/db/init_db.py` (`SYSTEM_EMAIL` and seed password). Current dev: `vaibhavshinderrx@gmail.com` / `SystemPass1!`. `auth_provider=LOCAL`, `is_system_user=True`. Created with a bcrypt password hash; if the user already exists but has no password, seed sets the same password. |
 | **Tenant** | Code `SYSTEM`, name "System". |
 | **Role** | "System Admin" for that tenant. |
 | **User group** | "System Admins" for that tenant. |
 | **Links** | TenantUser (user ↔ tenant), UserGroupUser (user ↔ group), GroupRole (group ↔ role). |
 | **Permissions** | Module permissions (e.g. TENANT_VIEW, USER_CREATE) and RoleModulePermission linking the System Admin role to those permissions. |
 
-So after the first successful backend startup you can log in as:
+So after the first successful backend startup you can log in as (source of truth: `backend/app/db/init_db.py`):
 
-- **Email:** `system@system.local`
+- **Email:** `vaibhavshinderrx@gmail.com`
 - **Password:** `SystemPass1!`
 
-No extra manual SQL or scripts are needed for this user; it is created/updated by seed on every start.
+No extra manual SQL or scripts are needed for this user; it is created/updated by seed on every start. These values are for dev/test and should be changed when actually using the system (see spec § Seed / bootstrap credentials).
 
 ---
 
@@ -119,11 +119,11 @@ From a terminal (PowerShell, cmd, or bash):
 ```bash
 curl -s -X POST http://localhost:8000/api/v1/auth/login ^
   -H "Content-Type: application/json" ^
-  -d "{\"email\":\"system@system.local\",\"password\":\"SystemPass1!\"}"
+  -d "{\"email\":\"vaibhavshinderrx@gmail.com\",\"password\":\"SystemPass1!\"}"
 ```
 
 (On Linux/macOS/Git Bash use `\` instead of `^` for line continuation, and single quotes for the JSON:  
-`-d '{"email":"system@system.local","password":"SystemPass1!"}'`.)
+`-d '{"email":"vaibhavshinderrx@gmail.com","password":"SystemPass1!"}'`.)
 
 **Expected:** HTTP 200 and a JSON body like:
 
@@ -159,7 +159,7 @@ TOKEN="YOUR_ACCESS_TOKEN"
 curl -s http://localhost:8000/api/v1/users/me -H "Authorization: Bearer $TOKEN"
 ```
 
-**Expected:** HTTP 200 and JSON with `user_id`, `email` (`system@system.local`), `first_name`, `last_name`, `tenant_id`, `is_system_user`, and `permissions` (list of permission keys). Without a valid token you get 401.
+**Expected:** HTTP 200 and JSON with `user_id`, `email` (same as seed, e.g. `vaibhavshinderrx@gmail.com`), `first_name`, `last_name`, `tenant_id`, `is_system_user`, and `permissions` (list of permission keys). Without a valid token you get 401.
 
 ---
 

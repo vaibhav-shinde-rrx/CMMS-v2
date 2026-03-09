@@ -16,7 +16,7 @@
 - **REFRESH_TOKENS:** Model and migration 009 exist; columns match LDM (TokenHash, ExpiresAt, IsRevoked, RevokedAt). Phase 3 optional refresh and logout can use this table.
 - **AUDIT_LOG:** Model and migration 007 (+ 008 fix) exist. `ActionType` and `EntityName` in `app/models/enums.py` use **canonical** LDM values (`TENANT_CREATE`, `USER_LOGIN`, `GROUP_MEMBER_ADDED`, etc.), not past tense. Audit writes in Phase 3 must use these enums and **never** put PasswordHash in OldValue/NewValue.
 - **Permission path:** Repos exist for TenantUser, UserGroupUser, GroupRole, Role, RoleModulePermission, ModulePermission. Phase 3 “effective permissions” resolution (User → TENANT_USERS → USER_GROUP_USERS → GROUP_ROLES → ROLES → MODULE_PERMISSIONS) can be implemented as a service that joins these; no schema gap.
-- **Seed:** `init_db.seed()` creates a system user **without** `password_hash`. For Phase 3, either (a) document that `system@system.local` is not for interactive login (e.g. used only as CreatedBy), or (b) set a default hashed password for that user for dev/test only. Normal users created via Phase 4 will have `password_hash` set.
+- **Seed:** `init_db.seed()` creates a system user; option (b) was adopted (default hashed password for dev/test). **Backtrack (2026-03-09):** Seed email was later changed from `system@system.local` to a validator-acceptable address (see spec 006 § Seed / bootstrap credentials) so login API accepts it; current dev seed is in `backend/app/db/init_db.py` (`SYSTEM_EMAIL`).
 
 ### 1.2 Phase 4 (Backend APIs) — Repos and models ready
 
