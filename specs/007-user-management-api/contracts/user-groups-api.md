@@ -65,7 +65,7 @@ Permissions: GROUP_VIEW, GROUP_CREATE, GROUP_UPDATE, GROUP_STATUS. Audit: GROUP_
 | Method | PUT |
 | Path | `/api/v1/user-groups/{groupId}` |
 | Auth | Bearer JWT; permission GROUP_UPDATE |
-| Request body | groupName, description, roleIds, updatedAt (required) |
+| Request body | groupName, description, roleIds, **updatedAt** (required in request body; value must be the current row's UpdatedAt from the last GET, or **null** if GET returned null / entity never updated). |
 | Success | 200 OK |
 | Validation | updatedAt match → 409; groupName unique per tenant; roleIds same tenant |
 | Side effects | Update user_groups; replace group_roles; audit GROUP_UPDATE |
@@ -80,7 +80,7 @@ Permissions: GROUP_VIEW, GROUP_CREATE, GROUP_UPDATE, GROUP_STATUS. Audit: GROUP_
 | Method | PATCH |
 | Path | `/api/v1/user-groups/{groupId}/status` |
 | Auth | Bearer JWT; permission GROUP_STATUS |
-| Request body | isActive, updatedAt (required) |
+| Request body | isActive, **updatedAt** (required in request body; value must be the current row's UpdatedAt from the last GET, or **null** if GET returned null / entity never updated). |
 | Business rule | Deactivation allowed only if **no active users** in group (no active user_group_users). If any → 400 with structured details (e.g. activeUserCount). |
 | Success | 200 OK |
 | Side effects | Update user_groups.is_active; audit GROUP_ACTIVATE or GROUP_DEACTIVATE |

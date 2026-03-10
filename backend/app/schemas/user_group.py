@@ -16,19 +16,19 @@ class UserGroupCreate(BaseModel):
 
 
 class UserGroupUpdate(BaseModel):
-    """PUT /user-groups/{groupId} body. updatedAt required for optimistic lock (may be null if never updated)."""
+    """PUT /user-groups/{groupId} body. updatedAt: value from GET or null if never updated."""
 
     groupName: Optional[str] = Field(None, max_length=150)
     description: Optional[str] = None
     roleIds: Optional[list[uuid.UUID]] = Field(None)
-    updatedAt: Optional[datetime] = Field(...)
+    updatedAt: Optional[datetime] = Field(None, description="value from GET or null if never updated")
 
 
 class UserGroupStatusUpdate(BaseModel):
-    """PATCH /user-groups/{groupId}/status body."""
+    """PATCH /user-groups/{groupId}/status body. updatedAt: value from GET or null if never updated."""
 
     isActive: bool = Field(...)
-    updatedAt: datetime = Field(...)
+    updatedAt: Optional[datetime] = Field(None, description="value from GET or null if never updated")
 
 
 class RoleRef(BaseModel):

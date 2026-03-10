@@ -166,6 +166,12 @@ Authorized administrators can retrieve audit logs with pagination and filters (e
 - **Module Permission**: Global permission catalog; attributes include ModulePermissionId, ModuleName, PermissionName, PermissionKey, Description, IsActive; LDM table MODULE_PERMISSIONS; read-only in this spec.
 - **Audit Log**: Immutable record of actions; ActionType (LDM canonical), EntityName, EntityId, OldValue, NewValue, ChangedAt, ChangedBy, TenantId; LDM table AUDIT_LOG.
 
+## API conventions
+
+- All timestamps in request/response are **UTC**. Responses use **ISO 8601** (with **Z** recommended).
+- Optimistic locking compares **UpdatedAt** in **normalized form** (UTC, microsecond precision).
+- For the role deactivate dependency check, **"active groups"** means groups with **IsActive = true** (per LDM).
+
 ## Assumptions
 
 - Phase 3 (authentication, JWT, get_current_user, require_permission) is implemented; this spec builds the User Management REST API layer on top of it.

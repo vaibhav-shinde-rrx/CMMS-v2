@@ -27,6 +27,7 @@ from app.schemas.user_group import (
     UserGroupUpdate,
 )
 from app.services.audit_service import log_domain_event
+from app.utils.concurrency import updated_at_matches
 from app.utils.scope import resolve_list_tenant_scope
 
 
@@ -193,7 +194,7 @@ async def update_user_group(
     tenant_id = resolve_list_tenant_scope(current_user, None)
     if group.tenant_id != tenant_id:
         raise HTTPException(status_code=404, detail={"errorCode": "GROUP_NOT_FOUND", "message": "User group not found."})
-    if group.updated_at != body.updatedAt:
+    if not updated_at_matches(group.updated_at, body.updatedAt):
         raise HTTPException(
             status_code=409,
             detail={"errorCode": "GROUP_CONCURRENCY", "message": "User group was updated by another user."},
@@ -282,7 +283,7 @@ async def set_user_group_status(
     tenant_id = resolve_list_tenant_scope(current_user, None)
     if group.tenant_id != tenant_id:
         raise HTTPException(status_code=404, detail={"errorCode": "GROUP_NOT_FOUND", "message": "User group not found."})
-    if group.updated_at != body.updatedAt:
+    if not updated_at_matches(group.updated_at, body.updatedAt):
         raise HTTPException(
             status_code=409,
             detail={"errorCode": "GROUP_CONCURRENCY", "message": "User group was updated by another user."},

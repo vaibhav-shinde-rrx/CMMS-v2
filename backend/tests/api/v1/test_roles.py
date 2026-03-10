@@ -162,6 +162,42 @@ def test_roles_get_invalid_uuid_returns_404(client: TestClient) -> None:
     assert r.status_code == 404
 
 
+def test_roles_put_with_updated_at_null_or_from_get_returns_200(client: TestClient) -> None:
+    """PUT /api/v1/roles/{roleId} with updatedAt null (when never updated) or value from GET returns 200."""
+    token = _login(client)
+    perm_id = _get_one_permission_id()
+    create_r = client.post(
+        "/api/v1/roles",
+        json={
+            "roleName": "UpdatedAt Null Test Role",
+            "description": "For test",
+            "permissionIds": [str(perm_id)],
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    if create_r.status_code not in (201, 409):
+        pytest.skip("Create role failed")
+    if create_r.status_code == 409:
+        pytest.skip("Role already exists from prior run")
+    role_id = create_r.json()["roleId"]
+    get_r = client.get(f"/api/v1/roles/{role_id}", headers={"Authorization": f"Bearer {token}"})
+    assert get_r.status_code == 200
+    detail = get_r.json()
+    updated_at = detail.get("updatedAt")
+    put_r = client.put(
+        f"/api/v1/roles/{role_id}",
+        json={
+            "roleName": "UpdatedAt Null Test Role Renamed",
+            "description": detail.get("description"),
+            "permissionIds": [str(p["modulePermissionId"]) for p in detail.get("permissions", [])],
+            "updatedAt": updated_at,
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert put_r.status_code == 200
+    assert put_r.json()["roleName"] == "UpdatedAt Null Test Role Renamed"
+
+
 def test_roles_update_concurrency_returns_409(client: TestClient) -> None:
     """PUT /api/v1/roles/{roleId} with wrong updatedAt returns 409."""
     token = _login(client)

@@ -30,6 +30,7 @@ from app.schemas.user_mgmt import (
     UserUpdate,
 )
 from app.services.audit_service import log_domain_event
+from app.utils.concurrency import updated_at_matches
 from app.utils.scope import resolve_list_tenant_scope
 
 
@@ -213,7 +214,7 @@ async def update_user(
     )
     if tu_check.scalar_one() is None:
         raise HTTPException(status_code=404, detail={"errorCode": "USER_NOT_FOUND", "message": "User not found."})
-    if user.updated_at != body.updatedAt:
+    if not updated_at_matches(user.updated_at, body.updatedAt):
         raise HTTPException(
             status_code=409,
             detail={"errorCode": "USER_CONCURRENCY", "message": "User was updated by another user."},
@@ -324,7 +325,7 @@ async def set_user_status(
     )
     if tu_check.scalar_one() is None:
         raise HTTPException(status_code=404, detail={"errorCode": "USER_NOT_FOUND", "message": "User not found."})
-    if user.updated_at != body.updatedAt:
+    if not updated_at_matches(user.updated_at, body.updatedAt):
         raise HTTPException(
             status_code=409,
             detail={"errorCode": "USER_CONCURRENCY", "message": "User was updated by another user."},

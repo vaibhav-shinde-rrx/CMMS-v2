@@ -65,7 +65,7 @@ Permissions: ROLE_VIEW, ROLE_CREATE, ROLE_UPDATE, ROLE_STATUS. Audit: ROLE_CREAT
 | Method | PUT |
 | Path | `/api/v1/roles/{roleId}` |
 | Auth | Bearer JWT; permission ROLE_UPDATE |
-| Request body | roleName, description, **permissionIds** (at least one; must exist and be active), updatedAt (required) |
+| Request body | roleName, description, **permissionIds** (at least one; must exist and be active; duplicate permissionIds are allowed and deduplicated), **updatedAt** (required in request body; value must be the current row's UpdatedAt from the last GET, or **null** if GET returned null / entity never updated). |
 | Success | 200 OK |
 | Validation | updatedAt match → 409; duplicate roleName → 409; invalid/inactive permissionId → 400 |
 | Side effects | Update roles; replace role_module_permissions; audit ROLE_UPDATE, ROLE_PERMISSION_ASSIGN, ROLE_PERMISSION_REMOVE as applicable |
@@ -80,8 +80,8 @@ Permissions: ROLE_VIEW, ROLE_CREATE, ROLE_UPDATE, ROLE_STATUS. Audit: ROLE_CREAT
 | Method | PATCH |
 | Path | `/api/v1/roles/{roleId}/status` |
 | Auth | Bearer JWT; permission ROLE_STATUS |
-| Request body | isActive, updatedAt (required) |
-| Business rule | Deactivation allowed only if **no active group_roles** for this role. If any → 400 with structured details (e.g. activeGroupCount). |
+| Request body | isActive, **updatedAt** (required in request body; value must be the current row's UpdatedAt from the last GET, or **null** if GET returned null / entity never updated). |
+| Business rule | Deactivation allowed only if **no active group_roles** for this role. **"Active groups"** means groups with **IsActive = true** (per LDM). If any → 400 with structured details (e.g. activeGroupCount). |
 | Success | 200 OK |
 | Side effects | Update roles.is_active; audit ROLE_ACTIVATE or ROLE_DEACTIVATE |
 | Errors | 400 dependencies; 409; 404; 403 |

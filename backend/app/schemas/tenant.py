@@ -39,7 +39,7 @@ class TenantCreate(BaseModel):
 
 
 class TenantUpdate(BaseModel):
-    """PUT /tenants/{tenantId} body. updatedAt required for optimistic lock. TenantCode immutable."""
+    """PUT /tenants/{tenantId} body. updatedAt: value from GET or null if never updated. TenantCode immutable."""
 
     tenantName: Optional[str] = Field(None, min_length=1, max_length=150)
     description: Optional[str] = None
@@ -49,7 +49,7 @@ class TenantUpdate(BaseModel):
     secondaryContactName: Optional[str] = Field(None, max_length=150)
     secondaryContactEmail: Optional[EmailStr] = Field(None, max_length=150)
     secondaryContactPhone: Optional[str] = Field(None, max_length=30)
-    updatedAt: datetime = Field(...)
+    updatedAt: Optional[datetime] = Field(None, description="value from GET or null if never updated")
 
     @field_validator("tenantName")
     @classmethod
@@ -60,10 +60,10 @@ class TenantUpdate(BaseModel):
 
 
 class TenantStatusUpdate(BaseModel):
-    """PATCH /tenants/{tenantId}/status body."""
+    """PATCH /tenants/{tenantId}/status body. updatedAt: value from GET or null if never updated."""
 
     isActive: bool = Field(...)
-    updatedAt: datetime = Field(...)
+    updatedAt: Optional[datetime] = Field(None, description="value from GET or null if never updated")
 
 
 class TenantListItem(BaseModel):

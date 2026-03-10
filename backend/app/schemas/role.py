@@ -16,20 +16,19 @@ class RoleCreate(BaseModel):
 
 
 class RoleUpdate(BaseModel):
-    """PUT /roles/{roleId} body. updatedAt required. At least one permissionId."""
-    
+    """PUT /roles/{roleId} body. updatedAt: value from GET or null if never updated. At least one permissionId."""
 
     roleName: Optional[str] = Field(None, max_length=150)
     description: Optional[str] = None
     permissionIds: list[uuid.UUID] = Field(..., min_length=1)
-    updatedAt: Optional[datetime] = Field(...)
+    updatedAt: Optional[datetime] = Field(None, description="value from GET or null if never updated")
 
 
 class RoleStatusUpdate(BaseModel):
-    """PATCH /roles/{roleId}/status body."""
+    """PATCH /roles/{roleId}/status body. updatedAt: value from GET or null if never updated."""
 
     isActive: bool = Field(...)
-    updatedAt: Optional[datetime] = Field(...)
+    updatedAt: Optional[datetime] = Field(None, description="value from GET or null if never updated")
 
 
 class PermissionRef(BaseModel):

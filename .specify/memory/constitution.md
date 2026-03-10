@@ -1,6 +1,22 @@
 <!--
 Sync Impact Report
 ==================
+Date: 2026-03-10
+Version change: 1.2.0 → 1.3.0
+Bump: MINOR — Principle XIV (Frontend Route & Module Convention) and Principle XV (Design & Figma Usage) added.
+Modified principles/sections:
+  - New Principle XIV: Frontend routes MUST use module prefix; platform hub at / or /platform; module routes under e.g. /usermanagement, /assets.
+  - New Principle XV: When to use Figma/Figma MCP (new module/screen, major layout) vs when to use design system only (small tweaks); which MCP tools to prefer; optional tools; alignment doc reference in Specify/Implement.
+  - Constitution Check gate: principles I–XV (was I–XIII).
+Added sections: XIV, XV.
+Removed sections: (none).
+Templates: Not modified; plan template Constitution Check refers to "constitution file" — agents must verify I–XV.
+Follow-up: Phase 5 frontend plan and FRONTEND_FIGMA_ALIGNMENT.md updated to reference routes and Figma usage per XIV–XV.
+-->
+
+<!--
+Sync Impact Report
+==================
 Date: 2026-03-06
 Version change: (none) — initial creation from ref_docs
 Bump: N/A — Constitution and design system copied from ref_docs/constitution.md and ref_docs/design-system.md as-is per user request.
@@ -284,6 +300,31 @@ SpecKit artifacts MUST align with this constitution:
 
 ---
 
+### XIV. Frontend Route & Module Convention
+
+The application is or will be part of a larger CMMS platform (User Management, Asset Management, Work Orders, etc.). Frontend routes MUST use a **module prefix** so each module has a distinct URL namespace.
+
+- **Platform hub:** A single entry path (e.g. `/` or `/platform`) MUST act as the platform landing where users see module entry points (e.g. cards or links to User Management, Asset Management). This is the target for "Back to Platform" or equivalent when inside a module.
+- **Module routes:** Each module MUST live under a consistent prefix (e.g. `/usermanagement`, `/assets`). Examples: User Management dashboard at `/usermanagement` or `/usermanagement/dashboard`; entity routes at `/usermanagement/tenants`, `/usermanagement/users`, etc. New modules MUST follow the same pattern.
+- **Benefits:** Avoids route collisions when adding modules, supports per-module code-splitting and lazy loading, keeps URLs bookmarkable and self-documenting, and makes navigation to the platform hub unambiguous.
+
+**Rationale**: Enterprise multi-module SPAs commonly use module-prefixed routes (e.g. Salesforce, ServiceNow). Defining this upfront prevents flat routes that collide later and keeps the plan aligned with the eventual platform.
+
+---
+
+### XV. Design & Figma Usage
+
+Not every UI change requires a Figma design or Figma MCP.
+
+- **When to use Figma / Figma Make and Figma MCP:** (a) Implementing a new module or screen from an existing Figma or Figma Make design; (b) Major layout or structural changes that have a design reference. In these cases, use Figma MCP (e.g. `get_design_context`, `get_screenshot`) during **Specify** and **Implement** to align layout, spacing, and components. Prefer `get_design_context` for structure and tokens; use `get_screenshot` for visual reference; use `get_metadata` or `get_variable_defs` when the design is complex or token sync is needed.
+- **When not to require Figma:** Small tweaks (copy, spacing, bug fixes, accessibility), or changes that are fully specified by the existing design system (`.specify/memory/design-system.md`). In those cases, follow the design system and project patterns without a new Figma round-trip.
+- **Optional Figma MCP tools:** `create_design_system_rules`, `get_code_connect_map`, `add_code_connect_map`, `get_code_connect_suggestions` are optional and used when linking Figma components to codebase components or encoding design rules. They are not required for every implementation.
+- **Alignment doc:** When a phase uses a Figma Make design, the project MAY maintain an alignment document (e.g. `FRONTEND_FIGMA_ALIGNMENT.md`) that records what was inferred from the design, gaps vs FRD/LDM, and decisions (auth, routes, branding). Reference it during **Specify** (so the spec reflects those decisions) and **Implement** (so the implementer applies them).
+
+**Rationale**: Figma and MCP are powerful for design-to-code but are not mandatory for every change. Clarifying when to use them avoids over-reliance and keeps small iterations fast while still aligning large features with design.
+
+---
+
 ## Stack & Deployment Reference
 
 | Layer | Technology | Notes |
@@ -347,7 +388,7 @@ SpecKit artifacts MUST align with this constitution:
 
 Every implementation plan (`/speckit.plan`) MUST include a Constitution Check before Phase 0 (research) and again after Phase 1 (design). The gate verifies:
 
-- All principles (I–XIII) are respected.
+- All principles (I–XV) are respected.
 - Folder structure (Principle V) is preserved.
 - SOC 2 controls (Principle XII) are addressed for any feature touching auth, data mutations, or infrastructure.
 - New dependencies or structural changes are justified in the Complexity Tracking table.
@@ -379,4 +420,4 @@ The following constraints apply to the initial project bootstrap phase. They MUS
 
 ---
 
-**Version**: 1.2.0 | **Ratified**: 2026-02-25 | **Last Amended**: 2026-03-02
+**Version**: 1.3.0 | **Ratified**: 2026-02-25 | **Last Amended**: 2026-03-10

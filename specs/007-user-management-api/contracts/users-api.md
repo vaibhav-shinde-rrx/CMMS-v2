@@ -66,7 +66,7 @@ Permissions: USER_VIEW, USER_CREATE, USER_UPDATE, USER_STATUS. Audit: USER_CREAT
 | Method | PUT |
 | Path | `/api/v1/users/{userId}` |
 | Auth | Bearer JWT; permission USER_UPDATE |
-| Request body | firstName, lastName, **groupIds** (at least one), **updatedAt** (required). **Email must NOT be sent** (immutable). |
+| Request body | firstName, lastName, **groupIds** (at least one), **updatedAt** (required in request body; value must be the current row's UpdatedAt from the last GET, or **null** if GET returned null / entity never updated). **Email must NOT be sent** (immutable). |
 | Success | 200 OK |
 | Validation | updatedAt match → else 409; groupIds same tenant; at least one group |
 | Side effects | Update users; replace user_group_users; audit USER_UPDATE; for each group add/remove audit GROUP_MEMBER_ADDED / GROUP_MEMBER_REMOVED (LDM canonical). |
@@ -81,7 +81,7 @@ Permissions: USER_VIEW, USER_CREATE, USER_UPDATE, USER_STATUS. Audit: USER_CREAT
 | Method | PATCH |
 | Path | `/api/v1/users/{userId}/status` |
 | Auth | Bearer JWT; permission USER_STATUS |
-| Request body | isActive, updatedAt (required) |
+| Request body | isActive, **updatedAt** (required in request body; value must be the current row's UpdatedAt from the last GET, or **null** if GET returned null / entity never updated). |
 | Success | 200 OK |
 | Side effects | Update users.is_active; audit USER_ACTIVATE or USER_DEACTIVATE |
 | Errors | 409; 404; 403 |

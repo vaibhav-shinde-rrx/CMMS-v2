@@ -125,6 +125,31 @@ def test_user_groups_get_invalid_uuid_returns_404(client: TestClient) -> None:
     assert r.status_code == 404
 
 
+def test_user_groups_put_with_updated_at_null_or_from_get_returns_200(client: TestClient) -> None:
+    """PUT /api/v1/user-groups/{groupId} with updatedAt null (when never updated) or value from GET returns 200."""
+    token = _login(client)
+    create_r = client.post(
+        "/api/v1/user-groups",
+        json={"groupName": "UpdatedAt Null Test Group"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    if create_r.status_code not in (201, 409):
+        pytest.skip("Create group failed")
+    if create_r.status_code == 409:
+        pytest.skip("Group already exists from prior run")
+    group_id = create_r.json()["userGroupId"]
+    get_r = client.get(f"/api/v1/user-groups/{group_id}", headers={"Authorization": f"Bearer {token}"})
+    assert get_r.status_code == 200
+    updated_at = get_r.json().get("updatedAt")
+    put_r = client.put(
+        f"/api/v1/user-groups/{group_id}",
+        json={"groupName": "UpdatedAt Null Test Group Renamed", "updatedAt": updated_at},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert put_r.status_code == 200
+    assert put_r.json()["groupName"] == "UpdatedAt Null Test Group Renamed"
+
+
 def test_user_groups_update_concurrency_returns_409(client: TestClient) -> None:
     """PUT /api/v1/user-groups/{groupId} with wrong updatedAt returns 409."""
     token = _login(client)

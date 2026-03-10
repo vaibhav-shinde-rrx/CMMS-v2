@@ -40,19 +40,19 @@ class UserCreate(BaseModel):
 
 
 class UserUpdate(BaseModel):
-    """PUT /users/{userId} body. Email immutable; at least one groupId."""
+    """PUT /users/{userId} body. Email immutable; at least one groupId. updatedAt: value from GET or null if never updated."""
 
     firstName: Optional[str] = Field(None, max_length=100)
     lastName: Optional[str] = Field(None, max_length=100)
     groupIds: list[uuid.UUID] = Field(..., min_length=1)
-    updatedAt: datetime = Field(...)
+    updatedAt: Optional[datetime] = Field(None, description="value from GET or null if never updated")
 
 
 class UserStatusUpdate(BaseModel):
-    """PATCH /users/{userId}/status body."""
+    """PATCH /users/{userId}/status body. updatedAt: value from GET or null if never updated."""
 
     isActive: bool = Field(...)
-    updatedAt: datetime = Field(...)
+    updatedAt: Optional[datetime] = Field(None, description="value from GET or null if never updated")
 
 
 class UserListItem(BaseModel):

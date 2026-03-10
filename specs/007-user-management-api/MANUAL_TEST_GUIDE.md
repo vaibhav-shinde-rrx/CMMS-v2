@@ -1,208 +1,182 @@
-# Manual Test Guide: User Management API (Requestly / Postman)
+# Manual Test Guide: User Management API (007)
 
 **Feature**: 007-user-management-api (and 006-own-auth-authorization)  
-**Purpose**: End-to-end manual testing with Requestly, Postman, or similar. Use environment variables for base URL and token.
+**Purpose**: End-to-end manual testing in **dependency order** with Requestly, Postman, or similar. Every API in 007 is covered with examples.
 
-**Prerequisites**: Backend running; PostgreSQL up; migrations applied; seed run (System Admin user exists). Seed email/password are in `backend/app/db/init_db.py` (e.g. `SYSTEM_EMAIL`, password `SystemPass1!`). If your seed uses different credentials, substitute them below.
+**Prerequisites**: Backend running; PostgreSQL up; migrations applied; seed run. **Seed System Admin** (from `backend/app/db/init_db.py`): email `vaibhavshinderrx@gmail.com`, password `SystemPass1!`.
 
 ---
 
-## 1️⃣ Auth Testing
+## ⚠️ Understanding 409 Concurrency Errors (TENANT_CONCURRENCY, ROLE_CONCURRENCY, etc.)
 
-### Request 1 — Login
+**What you see:** PUT (update) or PATCH (status) returns `409` with `errorCode` like `TENANT_CONCURRENCY`, `ROLE_CONCURRENCY`, `GROUP_CONCURRENCY`, or `USER_CONCURRENCY` and message "… was updated by another user."
 
-**Create request:**
+**Root cause:** The API uses **optimistic locking**: the request body must include `updatedAt` set to the **exact** value the server last returned for that resource. If you send a different value (or a timestamp you typed manually), the server treats it as a concurrent change and returns 409.
 
-- **Method**: `POST`
-- **URL**: `http://localhost:8000/api/v1/auth/login`
+**Rule:**
 
-**Headers**
+1. **Before every PUT or PATCH (update/status):** either **GET the resource** and copy the `updatedAt` from the response, or use the `updatedAt` from the **previous** PUT/PATCH response for that same resource.
+2. If the GET (or create) response has **`updatedAt`: `null`** (entity was never updated), send **`"updatedAt": null`** in the body — not a datetime string.
+3. If the response has **`updatedAt`: `"2026-03-09T17:06:37.671044"`** (or with `Z`/`+00:00`), send that **exact** string in the body. Do **not** type another timestamp (e.g. `"2026-03-09T08:34:50.000000"`) or you will get 409.
 
-| Key             | Value           |
-|-----------------|-----------------|
-| Content-Type    | application/json |
+**Summary:** Use the **exact** `updatedAt` from the last GET or PUT/PATCH for that entity. Never guess or reuse a value from another entity.
 
-**Body (JSON)**
+---
+
+## Environment Setup
+
+Create an environment with:
+
+| Variable    | Value                         |
+|------------|---------------------------------|
+| BASE_URL   | http://localhost:8000           |
+| TOKEN      | \<paste access_token after login\> |
+
+Use in requests: URL `{{BASE_URL}}/api/v1/...`, Header **Authorization**: `Bearer {{TOKEN}}`.
+
+**Token expired?** If you see 401 or `AUTH_TOKEN_INVALID`, run **Login** again and update `{{TOKEN}}`, then retry.
+
+---
+
+## Test Sequence (Dependency Order)
+
+Entities depend on each other: **Permissions** (read-only) → **Tenants** → **Roles** (need tenant + permission IDs) → **User Groups** (need tenant + role IDs) → **Users** (need tenant + group IDs). Follow the order below so IDs are available.
+
+---
+
+## 1. Auth
+
+### 1.1 Login
+
+- **Method:** `POST`
+- **URL:** `{{BASE_URL}}/api/v1/auth/login`
+- **Headers:** `Content-Type: application/json`
+- **Body:**
 
 ```json
 {
-  "email": "system@system.local",
+  "email": "vaibhavshinderrx@gmail.com",
   "password": "SystemPass1!"
 }
 ```
 
-*(Replace with your seed System Admin email/password if different.)*
+**Expected:** `200 OK` with `access_token`, `refresh_token`, `token_type`, `expires_in`. Save `access_token` as `{{TOKEN}}`.
 
-**Click Send.**
+---
 
-**Expected response:** `200 OK`
+### 1.2 GET /users/me
+
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/users/me`
+- **Authorization:** Bearer `{{TOKEN}}`
+
+**Expected:** `200 OK` with `user_id`, `email`, `tenant_id`, `permissions` (e.g. `TENANT_VIEW`, `USER_VIEW`). Confirms System Admin and permissions.
+
+---
+
+## 2. Permissions (System Admin only)
+
+**Purpose:** Get `modulePermissionId` values needed to create Roles. Only System Admin can call this.
+
+### 2.1 List permissions
+
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/permissions?pageNumber=1&pageSize=100`
+- **Authorization:** Bearer `{{TOKEN}}`
+
+**Expected:** `200 OK` — `items` (each with `modulePermissionId`, `moduleName`, `permissionName`, `permissionKey`, `isActive`, …), `totalCount`, `pageNumber`, `pageSize`, `totalPages`.
+
+**Example use:** Copy a few `modulePermissionId` values (e.g. for TENANT_VIEW, USER_VIEW) into a variable or note for creating roles. You need at least one valid permission per role.
+
+**Expected (non–System Admin):** `403` with `detail.errorCode`: `PERMISSION_DENIED`, `detail.message`: "Only System Administrators can access the permission catalog."
+
+---
+
+## 3. Tenants
+
+### 3.1 List tenants
+
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/tenants?pageNumber=1&pageSize=10`
+- **Authorization:** Bearer `{{TOKEN}}`
+
+**Expected:** `200 OK` — `items`, `totalCount`, `pageNumber`, `pageSize`, `totalPages`. Default is active-only; add `isActive=false` to include inactive.
+
+---
+
+### 3.2 Create Tenant A (e.g. "Acme Corp")
+
+- **Method:** `POST`
+- **URL:** `{{BASE_URL}}/api/v1/tenants`
+- **Headers:** `Content-Type: application/json`, Authorization: Bearer `{{TOKEN}}`
+- **Body:**
 
 ```json
 {
-  "access_token": "...",
-  "refresh_token": "...",
-  "token_type": "bearer",
-  "expires_in": 3600
+  "tenantName": "Acme Corp",
+  "description": "Manual test tenant A",
+  "primaryContactName": "Primary A",
+  "primaryContactEmail": "primary.a@acme.example.com",
+  "primaryContactPhone": "+1111111111"
 }
 ```
 
-Copy the `access_token` for the next step.
+**Expected:** `201 Created` — `tenantId`, `tenantCode`, `tenantName`, `updatedAt`: `null`. **Save `tenantId`** as `TENANT_A_ID` (or env var).
 
 ---
 
-## 2️⃣ Save Token as Environment Variable (Best Practice)
+### 3.3 Create Tenant B (e.g. "Beta Industries")
 
-In Requestly/Postman create an environment with:
+- **Method:** `POST`
+- **URL:** `{{BASE_URL}}/api/v1/tenants`
+- **Body:** Same shape, e.g. `tenantName`: "Beta Industries", different contact details.
 
-| Variable   | Value                     |
-|-----------|----------------------------|
-| BASE_URL  | http://localhost:8000     |
-| TOKEN     | \<paste access_token here\> |
-
-Then use in requests:
-
-- URL: `{{BASE_URL}}/api/v1/...`
-- Authorization: Bearer `{{TOKEN}}`
+**Expected:** `201 Created`. **Save `tenantId`** as `TENANT_B_ID`.
 
 ---
 
-## 3️⃣ Test GET /users/me
+### 3.4 Get Tenant by ID (required before Update/Status)
 
-**Request:**
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/tenants/{{TENANT_A_ID}}`
+- **Authorization:** Bearer `{{TOKEN}}`
 
-- **Method**: `GET`
-- **URL**: `{{BASE_URL}}/api/v1/users/me`
-
-**Authorization**
-
-- Type: **Bearer Token**
-- Token: `{{TOKEN}}`
-
-**Expected response:** `200 OK`
-
-Response should contain: `user_id`, `email`, `tenant_id`, `permissions` (array of keys e.g. `TENANT_VIEW`, `USER_VIEW`).
+**Expected:** `200 OK` — full tenant. **Copy `updatedAt`** from the response (will be `null` if never updated). You must use this exact value in the next PUT or PATCH.
 
 ---
 
-## 4️⃣ Test Tenants APIs
+### 3.5 Update Tenant
 
-### List Tenants
-
-**Request:**
-
-- **Method**: `GET`
-- **URL**: `{{BASE_URL}}/api/v1/tenants?pageNumber=1&pageSize=10`
-- **Authorization**: Bearer `{{TOKEN}}`
-
-**Expected:** `200 OK`
-
-Response contains: `items`, `totalCount`, `pageNumber`, `pageSize`, `totalPages`.
-
----
-
-### Create Tenant
-
-**Request:**
-
-- **Method**: `POST`
-- **URL**: `{{BASE_URL}}/api/v1/tenants`
-
-**Headers**
-
-| Key             | Value             |
-|-----------------|-------------------|
-| Content-Type    | application/json  |
-| Authorization   | Bearer {{TOKEN}}  |
-
-**Body (JSON)**
+- **Method:** `PUT`
+- **URL:** `{{BASE_URL}}/api/v1/tenants/{{TENANT_A_ID}}`
+- **Headers:** `Content-Type: application/json`, Authorization: Bearer `{{TOKEN}}`
+- **Body:** Use the **exact** `updatedAt` from 3.4. If it was `null`:
 
 ```json
 {
-  "tenantName": "Manual Test Tenant",
-  "description": "Created by manual test",
-  "primaryContactName": "Primary Contact",
-  "primaryContactEmail": "primary@example.com",
-  "primaryContactPhone": "+1234567890"
-}
-```
-
-**Expected:** `201 Created`
-
-Response includes: `tenantId`, `tenantCode`, `tenantName`. **Save `tenantId`** for later requests (e.g. as env var `TENANT_ID`).
-
----
-
-### Get Tenant by ID
-
-**Request:**
-
-- **Method**: `GET`
-- **URL**: `{{BASE_URL}}/api/v1/tenants/{{TENANT_ID}}`
-- **Authorization**: Bearer `{{TOKEN}}`
-
-**Expected:** `200 OK`
-
-Response includes full tenant; note `updatedAt` (may be `null` if never updated). You will need this for Update and Status.
-
----
-
-### Update Tenant
-
-**Request:**
-
-- **Method**: `PUT`
-- **URL**: `{{BASE_URL}}/api/v1/tenants/{{TENANT_ID}}`
-
-**Headers**
-
-| Key             | Value             |
-|-----------------|-------------------|
-| Content-Type    | application/json  |
-| Authorization   | Bearer {{TOKEN}}  |
-
-**Body (JSON)**
-
-- If GET tenant returned **`updatedAt`: `null`** (never updated), send `null` or omit `updatedAt`:
-
-```json
-{
-  "tenantName": "Manual Test Tenant Updated",
+  "tenantName": "Acme Corp Updated",
   "updatedAt": null
 }
 ```
 
-- If GET tenant returned **`updatedAt`: `"2026-03-09T08:34:50.000000"`**, send that exact value:
+If it was a datetime, use that exact string, e.g.:
 
 ```json
 {
-  "tenantName": "Manual Test Tenant Updated",
-  "updatedAt": "2026-03-09T08:34:50.000000"
+  "tenantName": "Acme Corp Updated",
+  "updatedAt": "2026-03-09T17:06:37.671044"
 }
 ```
 
-**Expected:** `200 OK`
-
-**Other outcomes:** `409` with `errorCode`: `TENANT_CONCURRENCY` if `updatedAt` does not match current value; `TENANT_DUPLICATE_NAME` if name exists for another tenant.
+**Expected:** `200 OK` — response includes a new `updatedAt`. Use that new value for the next update or status call. **Wrong or stale `updatedAt` → 409** `TENANT_CONCURRENCY`.
 
 ---
 
-### Tenant Status (Activate / Deactivate)
+### 3.6 Tenant Status (Activate/Deactivate)
 
-**Request:**
-
-- **Method**: `PATCH`
-- **URL**: `{{BASE_URL}}/api/v1/tenants/{{TENANT_ID}}/status`
-
-**Headers**
-
-| Key             | Value             |
-|-----------------|-------------------|
-| Content-Type    | application/json  |
-| Authorization   | Bearer {{TOKEN}}  |
-
-**Body (JSON)**
-
-- If GET tenant had **`updatedAt`: `null`**, use:
+- **Method:** `PATCH`
+- **URL:** `{{BASE_URL}}/api/v1/tenants/{{TENANT_A_ID}}/status`
+- **Body:** Use **current** `updatedAt` from last GET or PUT. If current value is `null`:
 
 ```json
 {
@@ -211,94 +185,251 @@ Response includes full tenant; note `updatedAt` (may be `null` if never updated)
 }
 ```
 
-- If GET tenant had a datetime, use that value:
+Otherwise use the exact datetime from the response.
+
+**Expected (no active users/groups/roles):** `200 OK` — tenant with `isActive`: false.  
+**Expected (has active users/groups/roles):** `400` — `errorCode`: `TENANT_DEACTIVATE_DEPENDENCIES`, `details`: `activeUserCount`, `activeGroupCount`, `activeRoleCount`.  
+**Wrong `updatedAt`:** `409` `TENANT_CONCURRENCY`.
+
+---
+
+## 4. Roles (per tenant)
+
+Roles require a tenant (JWT tenant for Tenant Admin; optional `tenantId` for System Admin) and valid `permissionIds` from GET /permissions.
+
+### 4.1 List roles
+
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/roles?pageNumber=1&pageSize=10`
+- **Optional:** `tenantId={{TENANT_A_ID}}` (System Admin)
+- **Authorization:** Bearer `{{TOKEN}}`
+
+**Expected:** `200 OK` — paginated list.
+
+---
+
+### 4.2 Create Role for Tenant A
+
+- **Method:** `POST`
+- **URL:** `{{BASE_URL}}/api/v1/roles`
+- **Headers:** `Content-Type: application/json`, Authorization: Bearer `{{TOKEN}}`
+- **Body:** Use `permissionIds` from 2.1 (at least one). Role is created in the **current user’s tenant** for Tenant Admin; for System Admin the scope is resolved (often JWT tenant). Example:
+
+```json
+{
+  "roleName": "Tenant Admin Role A",
+  "description": "Admin role for Acme",
+  "permissionIds": ["c012cb96-d40f-459a-822a-a9f3f173aff5", "bf880216-f734-4053-9500-15874d0c5c65"]
+}
+```
+
+*(Replace UUIDs with real `modulePermissionId` values from GET /permissions.)*
+
+**Expected:** `201 Created` — `roleId`, `tenantId`, `updatedAt`: `null`. **Save `roleId`** as `ROLE_A_ID`.
+
+---
+
+### 4.3 Get Role (before Update/Status)
+
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/roles/{{ROLE_A_ID}}`
+
+**Expected:** `200 OK` — `permissions`, `groupCount`. **Copy `updatedAt`** for next PUT/PATCH.
+
+---
+
+### 4.4 Update Role
+
+- **Method:** `PUT`
+- **URL:** `{{BASE_URL}}/api/v1/roles/{{ROLE_A_ID}}`
+- **Body:** At least one `permissionId`; `updatedAt` must be **exact** value from 4.3 (or previous PUT). If `updatedAt` was `null`:
+
+```json
+{
+  "roleName": "Tenant Admin Role A Updated",
+  "description": "Updated",
+  "permissionIds": ["c012cb96-d40f-459a-822a-a9f3f173aff5", "bf880216-f734-4053-9500-15874d0c5c65"],
+  "updatedAt": null
+}
+```
+
+**Expected:** `200 OK`. Wrong `updatedAt` → 409 `ROLE_CONCURRENCY`.
+
+---
+
+### 4.5 Role Status
+
+- **Method:** `PATCH`
+- **URL:** `{{BASE_URL}}/api/v1/roles/{{ROLE_A_ID}}/status`
+- **Body:** Use current `updatedAt` from GET or last PUT (e.g. `null` if never updated):
 
 ```json
 {
   "isActive": false,
-  "updatedAt": "2026-03-09T08:34:50.000000"
+  "updatedAt": null
 }
 ```
 
-**Expected (no dependencies):** `200 OK` — tenant with `isActive`: `false`.
-
-**Expected (has active users/groups/roles):** `400 Bad Request` — body has `errorCode`: `TENANT_DEACTIVATE_DEPENDENCIES` and `details` with `activeUserCount`, `activeGroupCount`, `activeRoleCount`.
-
-**Other:** `409` with `TENANT_CONCURRENCY` if `updatedAt` does not match.
+**Expected:** `200 OK` or `400` with `ROLE_DEACTIVATE_DEPENDENCIES` and `details.activeGroupCount` if the role is assigned to **active** groups. Wrong `updatedAt` → 409.
 
 ---
 
-## 5️⃣ Test Users APIs
+## 5. User Groups (per tenant)
 
-### List Users
+User groups need a tenant and optional `roleIds` (from roles in that tenant).
 
-**Request:** `GET {{BASE_URL}}/api/v1/users?pageNumber=1&pageSize=10`  
-**Authorization:** Bearer `{{TOKEN}}`
+### 5.1 List user groups
 
-**Expected:** `200 OK` — `items`, `totalCount`, `pageNumber`, `pageSize`, `totalPages`. Optional query: `tenantId` (System Admin only), `search`, `isActive`, `groupId`.
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/user-groups?pageNumber=1&pageSize=10`
+- **Authorization:** Bearer `{{TOKEN}}`
+
+**Expected:** `200 OK` — paginated list.
 
 ---
 
-### Create User
+### 5.2 Create User Group for Tenant A
 
-**Request:** `POST {{BASE_URL}}/api/v1/users`
-
-**Headers:** Content-Type: `application/json`, Authorization: Bearer `{{TOKEN}}`
-
-**Body (JSON)**
+- **Method:** `POST`
+- **URL:** `{{BASE_URL}}/api/v1/user-groups`
+- **Body:**
 
 ```json
 {
-  "firstName": "Jane",
-  "lastName": "Doe",
-  "email": "jane.doe@example.com",
+  "groupName": "Acme Admins",
+  "description": "Admins for Acme Corp",
+  "roleIds": ["{{ROLE_A_ID}}"]
+}
+```
+
+**Expected:** `201 Created` — `userGroupId`, `updatedAt`: `null`. **Save `userGroupId`** as `GROUP_A_ID`.
+
+---
+
+### 5.3 Get User Group (before Update/Status)
+
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/user-groups/{{GROUP_A_ID}}`
+
+**Expected:** `200 OK` — `roles`, `userCount`. **Copy `updatedAt`** for next PUT/PATCH.
+
+---
+
+### 5.4 Update User Group
+
+- **Method:** `PUT`
+- **URL:** `{{BASE_URL}}/api/v1/user-groups/{{GROUP_A_ID}}`
+- **Body:** Use **exact** `updatedAt` from 5.3 (or previous PUT). If `null`:
+
+```json
+{
+  "groupName": "Acme Admins Updated",
+  "description": "Updated",
+  "roleIds": ["{{ROLE_A_ID}}"],
+  "updatedAt": null
+}
+```
+
+**Expected:** `200 OK`. Wrong `updatedAt` → 409 `GROUP_CONCURRENCY`.
+
+---
+
+### 5.5 User Group Status
+
+- **Method:** `PATCH`
+- **URL:** `{{BASE_URL}}/api/v1/user-groups/{{GROUP_A_ID}}/status`
+- **Body:** Current `updatedAt` (e.g. `null`):
+
+```json
+{
+  "isActive": false,
+  "updatedAt": null
+}
+```
+
+**Expected:** `200 OK` or `400` with `details.activeUserCount` if group has active members. Wrong `updatedAt` → 409.
+
+---
+
+## 6. Users (per tenant + groups)
+
+Users require a tenant and at least one `groupId` (from that tenant).
+
+### 6.1 List users
+
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/users?pageNumber=1&pageSize=10`
+- **Optional:** `tenantId={{TENANT_A_ID}}` (System Admin)
+- **Authorization:** Bearer `{{TOKEN}}`
+
+**Expected:** `200 OK` — paginated list.
+
+---
+
+### 6.2 Create User 1 (e.g. Tenant Admin for Acme)
+
+- **Method:** `POST`
+- **URL:** `{{BASE_URL}}/api/v1/users`
+- **Body:**
+
+```json
+{
+  "firstName": "Alice",
+  "lastName": "Admin",
+  "email": "alice.admin@acme.example.com",
   "password": "SecurePass1!",
-  "tenantId": "{{TENANT_ID}}",
-  "groupIds": ["{{GROUP_ID}}"]
+  "tenantId": "{{TENANT_A_ID}}",
+  "groupIds": ["{{GROUP_A_ID}}"]
 }
 ```
 
-*(Use a real `groupId` from GET /user-groups for that tenant.)*
-
-**Expected:** `201 Created` — user with `groups`, `derivedRoles`; no `password` in response.
-
-**Other:** `409` `USER_DUPLICATE_EMAIL`; `400` for invalid/missing tenant or groupIds.
+**Expected:** `201 Created` — `userId`, `groups`, `derivedRoles`; no `password`. **Save `userId`** as `USER_1_ID`.
 
 ---
 
-### Get User
+### 6.3 Create User 2 (e.g. second user in same tenant)
 
-**Request:** `GET {{BASE_URL}}/api/v1/users/{{USER_ID}}`  
-**Authorization:** Bearer `{{TOKEN}}`
+- **Method:** `POST`
+- **URL:** `{{BASE_URL}}/api/v1/users`
+- **Body:** Same shape, different `firstName`, `lastName`, `email` (e.g. `bob.user@acme.example.com`), same `tenantId` and `groupIds` (or another group in same tenant).
 
-**Expected:** `200 OK`. Out-of-scope or invalid ID: `404`.
+**Expected:** `201 Created`. **Save `userId`** as `USER_2_ID`.
 
 ---
 
-### Update User
+### 6.4 Get User (before Update/Status)
 
-**Request:** `PUT {{BASE_URL}}/api/v1/users/{{USER_ID}}`
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/users/{{USER_1_ID}}`
 
-**Body (JSON)** — include `updatedAt` from GET (or `null` if GET returned `null`):
+**Expected:** `200 OK`. **Copy `updatedAt`** for next PUT/PATCH.
+
+---
+
+### 6.5 Update User
+
+- **Method:** `PUT`
+- **URL:** `{{BASE_URL}}/api/v1/users/{{USER_1_ID}}`
+- **Body:** `updatedAt` must be **exact** value from 6.4. Email is immutable. Example (if `updatedAt` was `null`):
 
 ```json
 {
-  "firstName": "Jane",
-  "lastName": "Doe Updated",
-  "groupIds": ["{{GROUP_ID}}"],
+  "firstName": "Alice",
+  "lastName": "Admin Updated",
+  "groupIds": ["{{GROUP_A_ID}}"],
   "updatedAt": null
 }
 ```
 
-**Expected:** `200 OK`. Wrong `updatedAt`: `409` `USER_CONCURRENCY`.
+**Expected:** `200 OK`. Wrong `updatedAt` → 409 `USER_CONCURRENCY`.
 
 ---
 
-### User Status
+### 6.6 User Status
 
-**Request:** `PATCH {{BASE_URL}}/api/v1/users/{{USER_ID}}/status`
-
-**Body (JSON)**
+- **Method:** `PATCH`
+- **URL:** `{{BASE_URL}}/api/v1/users/{{USER_1_ID}}/status`
+- **Body:** Current `updatedAt` from GET or last PUT:
 
 ```json
 {
@@ -307,194 +438,56 @@ Response includes full tenant; note `updatedAt` (may be `null` if never updated)
 }
 ```
 
-*(Use `updatedAt` from GET user, or `null` if never updated.)*
-
-**Expected:** `200 OK`. Wrong `updatedAt`: `409`.
+**Expected:** `200 OK`. Wrong `updatedAt` → 409.
 
 ---
 
-## 6️⃣ Test User Groups APIs
+## 7. Audit Logs
 
-### List User Groups
+**Permission:** GET audit-logs requires **TENANT_VIEW** (same as tenant list). Tenant Admin sees only their tenant; System Admin sees all or can filter by `tenantId`.
 
-**Request:** `GET {{BASE_URL}}/api/v1/user-groups?pageNumber=1&pageSize=10`  
-**Authorization:** Bearer `{{TOKEN}}`
+### 7.1 List audit logs (no filter)
 
-Optional query: `tenantId`, `search`, `isActive`. **Expected:** `200 OK` — paginated list.
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/audit-logs?pageNumber=1&pageSize=20`
+- **Authorization:** Bearer `{{TOKEN}}`
 
----
+**Expected:** `200 OK` — `items` (each with `auditId`, `entityName`, `entityId`, `actionType`, `oldValue`, `newValue`, `changedAt`, `changedBy`, `tenantId`), `totalCount`, `pageNumber`, `pageSize`, `totalPages`.
 
-### Create User Group
-
-**Request:** `POST {{BASE_URL}}/api/v1/user-groups`
-
-**Body (JSON)**
-
-```json
-{
-  "groupName": "Manual Test Group",
-  "description": "Created by manual test",
-  "roleIds": ["{{ROLE_ID}}"]
-}
-```
-
-**Expected:** `201 Created`. Duplicate name (same tenant): `409` `GROUP_DUPLICATE_NAME`. Invalid `roleIds`: `400`.
+**As Tenant Admin:** All items have `tenantId` equal to your JWT tenant.  
+**As System Admin:** Items from all tenants.
 
 ---
 
-### Get User Group
+### 7.2 List audit logs with filters (System Admin)
 
-**Request:** `GET {{BASE_URL}}/api/v1/user-groups/{{GROUP_ID}}`  
-**Expected:** `200 OK` — `roles`, `userCount`. Out-of-scope: `404`.
+- **Method:** `GET`
+- **URL:** `{{BASE_URL}}/api/v1/audit-logs?pageNumber=1&pageSize=20&entityName=TENANT&tenantId={{TENANT_A_ID}}`
+- **Authorization:** Bearer `{{TOKEN}}`
 
----
-
-### Update User Group
-
-**Request:** `PUT {{BASE_URL}}/api/v1/user-groups/{{GROUP_ID}}`
-
-**Body (JSON)** — `updatedAt` from GET or `null` if never updated:
-
-```json
-{
-  "groupName": "Manual Test Group Updated",
-  "description": "Updated",
-  "roleIds": ["{{ROLE_ID}}"],
-  "updatedAt": null
-}
-```
-
-**Expected:** `200 OK`. Wrong `updatedAt`: `409`. Duplicate name: `409`.
+**Expected:** `200 OK` — only entries for entity `TENANT` and the given `tenantId`. Optional: `entityId`, `actionType`, `changedBy`, `startDate`, `endDate` (ISO 8601).
 
 ---
 
-### User Group Status
+## 8. Quick Checklist (all 007 APIs)
 
-**Request:** `PATCH {{BASE_URL}}/api/v1/user-groups/{{GROUP_ID}}/status`
-
-**Body (JSON)**
-
-```json
-{
-  "isActive": false,
-  "updatedAt": null
-}
-```
-
-**Expected:** `200 OK` or `400` with `details.activeUserCount` if group has active members. Wrong `updatedAt`: `409`.
-
----
-
-## 7️⃣ Test Roles APIs
-
-### List Roles
-
-**Request:** `GET {{BASE_URL}}/api/v1/roles?pageNumber=1&pageSize=10`  
-**Authorization:** Bearer `{{TOKEN}}`
-
-Optional: `tenantId`, `search`, `isActive`. **Expected:** `200 OK` — paginated list.
-
----
-
-### Create Role
-
-**Request:** `POST {{BASE_URL}}/api/v1/roles`
-
-**Body (JSON)** — get valid `permissionIds` from GET /permissions (System Admin only):
-
-```json
-{
-  "roleName": "Manual Test Role",
-  "description": "Created by manual test",
-  "permissionIds": ["{{MODULE_PERMISSION_ID}}"]
-}
-```
-
-**Expected:** `201 Created`. Duplicate name: `409` `ROLE_DUPLICATE_NAME`. Invalid/inactive permission: `400` `ROLE_INVALID_PERMISSION`.
-
----
-
-### Get Role
-
-**Request:** `GET {{BASE_URL}}/api/v1/roles/{{ROLE_ID}}`  
-**Expected:** `200 OK` — `permissions`, `groupCount`. Out-of-scope: `404`.
-
----
-
-### Update Role
-
-**Request:** `PUT {{BASE_URL}}/api/v1/roles/{{ROLE_ID}}`
-
-**Body (JSON)** — at least one `permissionId`; `updatedAt` from GET or `null`:
-
-```json
-{
-  "roleName": "Manual Test Role Updated",
-  "description": "Updated",
-  "permissionIds": ["{{MODULE_PERMISSION_ID}}"],
-  "updatedAt": null
-}
-```
-
-**Expected:** `200 OK`. Wrong `updatedAt`: `409`. Invalid permission: `400`.
-
----
-
-### Role Status
-
-**Request:** `PATCH {{BASE_URL}}/api/v1/roles/{{ROLE_ID}}/status`
-
-**Body (JSON)**
-
-```json
-{
-  "isActive": false,
-  "updatedAt": null
-}
-```
-
-**Expected:** `200 OK` or `400` with `details.activeGroupCount` if role is assigned to active groups. Wrong `updatedAt`: `409`.
-
----
-
-## 8️⃣ Test Permissions API (System Admin only)
-
-**Request:** `GET {{BASE_URL}}/api/v1/permissions?pageNumber=1&pageSize=10`  
-**Authorization:** Bearer `{{TOKEN}}` (must be System Admin)
-
-**Expected (System Admin):** `200 OK` — `items`, `totalCount`, `pageNumber`, `pageSize`, `totalPages`.
-
-**Expected (non–System Admin):** `403` — `errorCode`: `PERMISSION_DENIED`, message "Only System Administrators can access the permission catalog."
-
----
-
-## 9️⃣ Test Audit Logs API
-
-**Request:** `GET {{BASE_URL}}/api/v1/audit-logs?pageNumber=1&pageSize=10`  
-**Authorization:** Bearer `{{TOKEN}}`
-
-Optional query: `entityName`, `entityId`, `actionType`, `changedBy`, `startDate`, `endDate`, `tenantId` (System Admin only).
-
-**Expected:** `200 OK` — paginated list with `items` (auditId, entityName, entityId, actionType, oldValue, newValue, changedAt, changedBy, tenantId), `totalCount`, `pageNumber`, `pageSize`, `totalPages`.
-
----
-
-## 🔟 Quick Checklist
-
-| # | Action | Expected |
-|---|--------|----------|
-| 1 | POST /auth/login | 200; save token |
-| 2 | GET /users/me | 200; permissions present |
-| 3 | GET /tenants?pageNumber=1&pageSize=10 | 200; totalCount, items |
-| 4 | POST /tenants | 201; save tenantId |
-| 5 | GET /tenants/{{TENANT_ID}} | 200; note updatedAt |
-| 6 | PUT /tenants/{{TENANT_ID}} (updatedAt from GET or null) | 200 |
-| 7 | PATCH /tenants/{{TENANT_ID}}/status | 200 or 400 with details |
-| 8 | GET /users, POST /users, GET/PUT/PATCH user | 200/201 as above |
-| 9 | GET /user-groups, POST, GET/PUT/PATCH group | 200/201 |
-| 10 | GET /roles, POST, GET/PUT/PATCH role | 200/201 |
-| 11 | GET /permissions (as System Admin) | 200 |
-| 12 | GET /audit-logs | 200 |
+| #  | Action | Expected |
+|----|--------|----------|
+| 1  | POST /auth/login (vaibhavshinderrx@gmail.com, SystemPass1!) | 200; save token |
+| 2  | GET /users/me | 200; permissions present |
+| 3  | GET /permissions | 200 (System Admin); 403 otherwise |
+| 4  | GET /tenants | 200; totalCount, items |
+| 5  | POST /tenants (Tenant A, Tenant B) | 201; save tenantIds |
+| 6  | GET /tenants/{{id}} → copy updatedAt | 200 |
+| 7  | PUT /tenants/{{id}} (updatedAt from GET) | 200 |
+| 8  | PATCH /tenants/{{id}}/status (updatedAt from GET/PUT) | 200 or 400 with details |
+| 9  | GET /roles, POST /roles (permissionIds from 3) | 200, 201; save roleId |
+| 10 | GET /roles/{{id}} → copy updatedAt; PUT/PATCH status | 200 |
+| 11 | GET /user-groups, POST /user-groups (roleIds) | 200, 201; save groupId |
+| 12 | GET /user-groups/{{id}} → copy updatedAt; PUT/PATCH status | 200 |
+| 13 | GET /users, POST /users (tenantId, groupIds) | 200, 201; save userId |
+| 14 | GET /users/{{id}} → copy updatedAt; PUT/PATCH status | 200 |
+| 15 | GET /audit-logs (and with filters) | 200 |
 
 ---
 
@@ -503,4 +496,4 @@ Optional query: `entityName`, `entityId`, `actionType`, `changedBy`, `startDate`
 - **FRD**: `ref_docs/CMMS – User Management Module – FRD 1.pdf`
 - **Data model**: `specs/007-user-management-api/data-model.md`
 - **Contracts**: `specs/007-user-management-api/contracts/`
-- **Seed**: `backend/app/db/init_db.py` — `SYSTEM_EMAIL`, password `SystemPass1!`
+- **Seed**: `backend/app/db/init_db.py` — `SYSTEM_EMAIL` = `vaibhavshinderrx@gmail.com`, password `SystemPass1!`

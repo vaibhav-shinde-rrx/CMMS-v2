@@ -140,6 +140,68 @@ def test_tenants_get_invalid_uuid_returns_404(client: TestClient) -> None:
     assert r.status_code == 404
 
 
+def test_tenants_put_with_updated_at_null_or_from_get_returns_200(client: TestClient) -> None:
+    """PUT /api/v1/tenants/{tenantId} with updatedAt null (when never updated) or value from GET returns 200."""
+    token = _login(client)
+    create_r = client.post(
+        "/api/v1/tenants",
+        json={
+            "tenantName": "UpdatedAt Null Test Tenant",
+            "primaryContactName": "P",
+            "primaryContactEmail": "nulltest@tenant.local",
+            "primaryContactPhone": "1",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    if create_r.status_code not in (201, 409):
+        pytest.skip("Database unreachable")
+    if create_r.status_code == 409:
+        pytest.skip("Tenant already exists from prior run")
+    tenant_id = create_r.json()["tenantId"]
+    get_r = client.get(f"/api/v1/tenants/{tenant_id}", headers={"Authorization": f"Bearer {token}"})
+    assert get_r.status_code == 200
+    got = get_r.json()
+    updated_at = got.get("updatedAt")
+    put_r = client.put(
+        f"/api/v1/tenants/{tenant_id}",
+        json={"tenantName": "UpdatedAt Null Test Tenant Renamed", "updatedAt": updated_at},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert put_r.status_code == 200
+    assert put_r.json()["tenantName"] == "UpdatedAt Null Test Tenant Renamed"
+
+
+def test_tenants_patch_status_with_updated_at_from_get_returns_200(client: TestClient) -> None:
+    """PATCH /api/v1/tenants/{tenantId}/status with updatedAt from GET (or null) returns 200 when no dependencies block."""
+    token = _login(client)
+    create_r = client.post(
+        "/api/v1/tenants",
+        json={
+            "tenantName": "Status Null UpdatedAt Tenant",
+            "primaryContactName": "P",
+            "primaryContactEmail": "statusnull@tenant.local",
+            "primaryContactPhone": "1",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    if create_r.status_code not in (201, 409):
+        pytest.skip("Database unreachable")
+    if create_r.status_code == 409:
+        pytest.skip("Tenant already exists from prior run")
+    tenant_id = create_r.json()["tenantId"]
+    get_r = client.get(f"/api/v1/tenants/{tenant_id}", headers={"Authorization": f"Bearer {token}"})
+    assert get_r.status_code == 200
+    updated_at = get_r.json().get("updatedAt")
+    patch_r = client.patch(
+        f"/api/v1/tenants/{tenant_id}/status",
+        json={"isActive": False, "updatedAt": updated_at},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert patch_r.status_code in (200, 400)
+    if patch_r.status_code == 400:
+        assert patch_r.json().get("detail", {}).get("errorCode") == "TENANT_DEACTIVATE_DEPENDENCIES"
+
+
 def test_tenants_update_concurrency_returns_409(client: TestClient) -> None:
     """PUT /api/v1/tenants/{tenantId} with wrong updatedAt returns 409."""
     token = _login(client)

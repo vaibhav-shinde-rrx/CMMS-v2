@@ -21,6 +21,7 @@ from app.schemas.tenant import (
     TenantUpdate,
 )
 from app.services.audit_service import log_domain_event
+from app.utils.concurrency import updated_at_matches
 from app.utils.tenant_code import generate_tenant_code
 
 
@@ -182,7 +183,7 @@ async def update_tenant(
         raise HTTPException(status_code=404, detail={"errorCode": "TENANT_NOT_FOUND", "message": "Tenant not found."})
     if not current_user.is_system_user and tenant.tenant_id != current_user.tenant_id:
         raise HTTPException(status_code=404, detail={"errorCode": "TENANT_NOT_FOUND", "message": "Tenant not found."})
-    if tenant.updated_at != body.updatedAt:
+    if not updated_at_matches(tenant.updated_at, body.updatedAt):
         raise HTTPException(
             status_code=409,
             detail={"errorCode": "TENANT_CONCURRENCY", "message": "Tenant was updated by another user."},
@@ -239,7 +240,7 @@ async def set_tenant_status(
         raise HTTPException(status_code=404, detail={"errorCode": "TENANT_NOT_FOUND", "message": "Tenant not found."})
     if not current_user.is_system_user and tenant.tenant_id != current_user.tenant_id:
         raise HTTPException(status_code=404, detail={"errorCode": "TENANT_NOT_FOUND", "message": "Tenant not found."})
-    if tenant.updated_at != body.updatedAt:
+    if not updated_at_matches(tenant.updated_at, body.updatedAt):
         raise HTTPException(
             status_code=409,
             detail={"errorCode": "TENANT_CONCURRENCY", "message": "Tenant was updated by another user."},

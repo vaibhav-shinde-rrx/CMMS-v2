@@ -66,7 +66,7 @@ Permissions: TENANT_VIEW, TENANT_CREATE, TENANT_UPDATE, TENANT_STATUS. Audit: TE
 | Method | PUT |
 | Path | `/api/v1/tenants/{tenantId}` |
 | Auth | Bearer JWT; permission TENANT_UPDATE |
-| Request body | tenantName, description, primaryContactName, primaryContactEmail, primaryContactPhone, secondaryContact* (all optional on update), **updatedAt** (required, for optimistic lock). TenantCode must NOT be sent or changed. |
+| Request body | tenantName, description, primaryContactName, primaryContactEmail, primaryContactPhone, secondaryContact* (all optional on update), **updatedAt** (required in request body; value must be the current row's UpdatedAt from the last GET, or **null** if GET returned null / entity never updated). TenantCode must NOT be sent or changed. |
 | Success | 200 OK; full tenant (tenantCode unchanged) |
 | Validation | updatedAt must match current row; else 409. Duplicate tenantName → 409. |
 | Errors | 400 validation; 404; 409 concurrency/duplicate; 403 |
@@ -81,7 +81,7 @@ Permissions: TENANT_VIEW, TENANT_CREATE, TENANT_UPDATE, TENANT_STATUS. Audit: TE
 | Method | PATCH |
 | Path | `/api/v1/tenants/{tenantId}/status` |
 | Auth | Bearer JWT; permission TENANT_STATUS |
-| Request body | isActive (boolean), updatedAt (required) |
+| Request body | isActive (boolean), **updatedAt** (required in request body; value must be the current row's UpdatedAt from the last GET, or **null** if GET returned null / entity never updated). |
 | Success | 200 OK |
 | Business rule | Deactivation allowed only if no active users (via tenant_users), no active user_groups, no active roles for this tenant. If any exist → 400 with structured details (e.g. activeUserCount, activeGroupCount, activeRoleCount). |
 | Errors | 400 dependencies; 409 concurrency; 404; 403 |

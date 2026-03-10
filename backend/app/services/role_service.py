@@ -24,6 +24,7 @@ from app.schemas.role import (
     RoleUpdate,
 )
 from app.services.audit_service import log_domain_event
+from app.utils.concurrency import updated_at_matches
 from app.utils.scope import resolve_list_tenant_scope
 
 
@@ -208,7 +209,7 @@ async def update_role(
     tenant_id = resolve_list_tenant_scope(current_user, None)
     if role.tenant_id != tenant_id:
         raise HTTPException(status_code=404, detail={"errorCode": "ROLE_NOT_FOUND", "message": "Role not found."})
-    if role.updated_at != body.updatedAt:
+    if not updated_at_matches(role.updated_at, body.updatedAt):
         raise HTTPException(
             status_code=409,
             detail={"errorCode": "ROLE_CONCURRENCY", "message": "Role was updated by another user."},
@@ -325,7 +326,7 @@ async def set_role_status(
     tenant_id = resolve_list_tenant_scope(current_user, None)
     if role.tenant_id != tenant_id:
         raise HTTPException(status_code=404, detail={"errorCode": "ROLE_NOT_FOUND", "message": "Role not found."})
-    if role.updated_at != body.updatedAt:
+    if not updated_at_matches(role.updated_at, body.updatedAt):
         raise HTTPException(
             status_code=409,
             detail={"errorCode": "ROLE_CONCURRENCY", "message": "Role was updated by another user."},
