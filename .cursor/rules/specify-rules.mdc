@@ -31,6 +31,10 @@ Auto-generated from all feature plans. Last updated: 2026-03-06
 - N/A (frontend); session state in memory (access token); all persistent data from backend via 007 APIs (008-frontend-usermanagement)
 - TypeScript (strict), Node 20 LTS (frontend runtime) + React 18+, Vite, TanStack Router, Tailwind CSS, shadcn/ui (if present), existing `@/client/auth` and `@/lib/api-client`, AuthContext (010-login-landing)
 - N/A (frontend); session state: access_token (and refresh_token when returned) per existing auth context storage (e.g. sessionStorage) (010-login-landing)
+- TypeScript (strict), Node 20 LTS (frontend runtime) + React 18+, Vite, TanStack Router, TanStack Query, Tailwind CSS, shadcn/ui, existing AuthContext, generated API client (`frontend/src/client/`) (011-platform-hub-figma)
+- N/A (frontend); session state from existing auth context; no new persistence (011-platform-hub-figma)
+- TypeScript (strict), Node 20 LTS (frontend runtime) + React 18+, Vite, TanStack Router, TanStack Query, Tailwind CSS, shadcn/ui, existing AuthContext, TenantScopeContext, generated API client (`frontend/src/client/`) (013-um-shell-dashboard-figma)
+- N/A (frontend); session state from existing auth + tenant scope context; no new persistence (013-um-shell-dashboard-figma)
 
 - Python 3.12+ (backend), TypeScript (strict) (frontend) + FastAPI, Pydantic v2, uv (backend); React 18+, Vite, Tailwind CSS, shadcn/ui, TanStack Router, TanStack Query (frontend) (001-foundation-scaffold)
 
@@ -51,9 +55,9 @@ cd src; pytest; ruff check .
 Python 3.12+ (backend), TypeScript (strict) (frontend): Follow standard conventions
 
 ## Recent Changes
+- 013-um-shell-dashboard-figma: Added TypeScript (strict), Node 20 LTS (frontend runtime) + React 18+, Vite, TanStack Router, TanStack Query, Tailwind CSS, shadcn/ui, existing AuthContext, TenantScopeContext, generated API client (`frontend/src/client/`)
+- 011-platform-hub-figma: Added TypeScript (strict), Node 20 LTS (frontend runtime) + React 18+, Vite, TanStack Router, TanStack Query, Tailwind CSS, shadcn/ui, existing AuthContext, generated API client (`frontend/src/client/`)
 - 010-login-landing: Added TypeScript (strict), Node 20 LTS (frontend runtime) + React 18+, Vite, TanStack Router, Tailwind CSS, shadcn/ui (if present), existing `@/client/auth` and `@/lib/api-client`, AuthContext
-- 008-frontend-usermanagement: Added TypeScript (strict), Node 20 LTS (frontend runtime) + React 18+, Vite, TanStack Router, TanStack Query, Tailwind CSS, shadcn/ui, `@hey-api/openapi-ts` (generated client)
-- 007-user-management-api: Added [e.g., Python 3.11, Swift 5.9, Rust 1.75 or NEEDS CLARIFICATION] + [e.g., FastAPI, UIKit, LLVM or NEEDS CLARIFICATION]
 
 
 <!-- MANUAL ADDITIONS START -->
